@@ -3,6 +3,10 @@
 -- الوحدات القياسية: ICU عناية مركزة، HDU عناية وسيطة/عالية الاعتماد، CCU عناية قلبية،
 -- NICU عناية مركزة لحديثي الولادة، PICU عناية مركزة للأطفال، Emergency طوارئ، Dialysis غسيل كلوي.
 
+-- 0) دور المحدِّث (updater): إن لم يكن موجوداً شغّل هذا السطر وحده أولاً ثم بقية الملف
+-- (قيمة enum جديدة لا تُستخدم في نفس معاملة إنشائها).
+alter type public.user_role add value if not exists 'updater';
+
 -- 1) أسرّة الوحدات القياسية الإضافية (null = لا بيانات بعد)
 alter table public.hospitals
   add column if not exists nicu_beds int,        -- NICU: سرير خالٍ في عناية حديثي الولادة
