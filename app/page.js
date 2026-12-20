@@ -130,7 +130,7 @@ export default function Home() {
   return (
     <div>
       <header>
-        <h1>🏥 منصة أسرّة العناية المكثفة</h1>
+        <h1>🏥 SUDANESE CARE</h1>
         <p>منصة الربط الطبي لأسرة العناية المكثفة — السودان</p>
       </header>
       <main>
