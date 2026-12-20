@@ -39,8 +39,24 @@ create trigger hospitals_dialysis_stamp before update on public.hospitals
   for each row execute function public.stamp_dialysis_update();
 
 -- 3) التخصصات الطبية بالمؤسسة (قائمة قياسية في الواجهة + حر)
+-- إصلاح: قواعد أقدم أنشأت specialties كنص (text)؛ نحوّله إلى text[] مع الحفاظ على القيم
+-- (تقسيم على الفاصلة/الفاصلة العربية) حتى يعمل فهرس GIN وتتعامل الواجهة مع مصفوفة.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'hospitals'
+               and column_name = 'specialties' and data_type = 'text') then
+    alter table public.hospitals alter column specialties drop default;
+    alter table public.hospitals alter column specialties type text[]
+      using (case when specialties is null or btrim(specialties) = '' then '{}'::text[]
+                  else regexp_split_to_array(specialties, '\s*[,،]\s*') end);
+  end if;
+end $$;
 alter table public.hospitals
   add column if not exists specialties text[] not null default '{}';
+update public.hospitals set specialties = '{}' where specialties is null;
+alter table public.hospitals alter column specialties set default '{}';
+alter table public.hospitals alter column specialties set not null;
 create index if not exists hospitals_specialties_idx on public.hospitals using gin (specialties);
 
 -- 4) الأطباء: الاسم والتخصص، قابلون للبحث بالاسم من البحث الرئيسي
