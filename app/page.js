@@ -1,12 +1,26 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { supabase, usernameToEmail } from '../lib/supabase';
+import { supabase, usernameToEmail, isConfigured } from '../lib/supabase';
+import { isValidEmail, isValidPhone, telHref, phoneDigits, safeHttpUrl, normalizeHttpUrl, strongPassword, matchesSearch, freshnessOf, isExpiredDate } from '../lib/validate';
 import { LANGUAGES, dirFor, translate, relativeTime } from '../lib/i18n';
 
 let LANG = 'ar';
 const rel = (iso) => relativeTime(LANG, iso);
-const beds = (h) => (h.icu_beds ?? 0) + (h.intermediate_beds ?? 0) + (h.cardiac_beds ?? 0);
-const hasData = (h) => h.icu_beds !== null || h.intermediate_beds !== null;
+// مصطلحات المستشفيات القياسية المتعارف عليها (وحدات العناية والخدمات الحرجة)
+const UNITS = [
+  ['icu_beds', 'سرير خالٍ في العناية المركزة (ICU)'],
+  ['intermediate_beds', 'سرير خالٍ في العناية الوسيطة (HDU)'],
+  ['cardiac_beds', 'سرير خالٍ في العناية القلبية (CCU)'],
+  ['nicu_beds', 'سرير خالٍ في عناية حديثي الولادة (NICU)'],
+  ['picu_beds', 'سرير خالٍ في عناية الأطفال المركزة (PICU)'],
+  ['emergency_beds', 'سرير طوارئ خالٍ (Emergency)'],
+];
+const UNIT_SHORT = { icu_beds: 'ICU', intermediate_beds: 'HDU', cardiac_beds: 'CCU', nicu_beds: 'NICU', picu_beds: 'PICU', emergency_beds: 'Emergency' };
+// التخصصات الطبية القياسية
+const SPECIALTIES = ['الباطنية', 'القلب', 'الكلى والغسيل الكلوي', 'الجراحة العامة', 'جراحة العظام', 'النساء والتوليد', 'الأطفال وحديثي الولادة', 'التخدير والعناية المركزة', 'الطوارئ', 'الأعصاب', 'جراحة المخ والأعصاب', 'المسالك البولية', 'العيون', 'الأنف والأذن والحنجرة', 'الجلدية', 'الأشعة', 'المختبرات', 'الأسنان', 'الصدرية', 'الجهاز الهضمي', 'الغدد الصماء والسكري', 'الأورام', 'الطب النفسي', 'العلاج الطبيعي'];
+const DOCTOR_TITLES = ['استشاري', 'أخصائي', 'نائب أخصائي', 'طبيب عمومي', 'زائر'];
+const beds = (h) => UNITS.reduce((sum, [k]) => sum + (h[k] ?? 0), 0);
+const hasData = (h) => UNITS.some(([k]) => h[k] !== null && h[k] !== undefined);
 const ROLE_AR = { admin: 'مدير', supervisor: 'مشرف', updater: 'محدِّث', hospital: 'حساب مستشفى', viewer: 'مشاهد' };
 const PRIORITY_AR = { low: 'منخفضة', normal: 'عادية', high: 'عالية', urgent: 'عاجلة' };
 const TASK_STATUS_AR = { pending: 'بانتظار البدء', in_progress: 'جارية', done: 'منجزة', cancelled: 'ملغاة' };
@@ -19,8 +33,8 @@ const hasLocation = (h) => !!h && ((h.latitude != null && h.longitude != null) |
 const requiredMissing = (h, priv) => {
   if (!h) return [];
   const m = [];
-  if (!h.phone) m.push('رقم تواصل');
-  if (!/@/.test(h.email || '')) m.push('بريد إلكتروني');
+  if (!isValidPhone(h.phone)) m.push('رقم تواصل');
+  if (!isValidEmail(h.email)) m.push('بريد إلكتروني');
   if (!priv?.emergency_phone) m.push('رقم طوارئ خاص بالمشرفين');
   if (!hasLocation(h)) m.push('الموقع على الخريطة');
   return m;
@@ -28,11 +42,13 @@ const requiredMissing = (h, priv) => {
 const completeness = (h, priv) => {
   if (!h) return { pct: 0, items: [], missing: [] };
   const items = [
-    ['رقم تواصل (إلزامي)', !!h.phone],
-    ['بريد إلكتروني (إلزامي)', /@/.test(h.email || '')],
+    ['رقم تواصل (إلزامي)', isValidPhone(h.phone)],
+    ['بريد إلكتروني (إلزامي)', isValidEmail(h.email)],
     ['رقم طوارئ خاص بالمشرفين (إلزامي)', !!priv?.emergency_phone],
     ['الموقع على الخريطة (إلزامي)', hasLocation(h)],
-    ['أعداد الأسرّة مؤكدة', h.confirmed && (h.icu_beds !== null || h.intermediate_beds !== null)],
+    ['أعداد الأسرّة مؤكدة', h.confirmed && hasData(h)],
+    ['بيانات الغسيل الكلوي محدثة (إن وُجدت الخدمة)', !h.has_dialysis || (h.dialysis_machines_total != null && !!h.dialysis_updated_at)],
+    ['التخصصات الطبية', (h.specialties || []).length > 0],
     ['الخدمات المقدمة', (h.services || []).length > 0],
     ['ساعات العمل', !!h.opening_hours],
     ['وصف المؤسسة', !!h.description],
@@ -57,28 +73,39 @@ const genPassword = () => {
   let pw = sets.map((set) => set[rnd(set.length)]).join('');
   const all = sets.join('');
   while (pw.length < 14) pw += all[rnd(all.length)];
-  return pw.split('').sort(() => rnd(3) - 1).join('');
+  const arr = pw.split('');
+  for (let i = arr.length - 1; i > 0; i -= 1) { const j = rnd(i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr.join('');
 };
 // استخراج إحداثيات من رابط خرائط قوقل ملصوق
 const parseMapsLink = (url) => {
   if (!url) return null;
   const pats = [/@(-?\d+\.\d+),(-?\d+\.\d+)/, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
     /[?&](?:q|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/];
-  for (const re of pats) { const m = url.match(re); if (m) return { lat: Number(m[1]), lng: Number(m[2]) }; }
+  for (const re of pats) { const m = url.match(re); if (m) { const lat = Number(m[1]); const lng = Number(m[2]); if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }; } }
   return null;
 };
 const googleSearchUrl = (h) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([h.name, h.city, h.country || DEFAULT_COUNTRY].filter(Boolean).join(' '))}`;
 const directionsUrl = (h) => (h.latitude != null && h.longitude != null)
   ? `https://www.google.com/maps/dir/?api=1&destination=${h.latitude},${h.longitude}`
-  : (h.location_url || googleSearchUrl(h));
+  : (safeHttpUrl(h.location_url) || googleSearchUrl(h));
 const REF_STATUS_AR = { pending: 'بانتظار الرد', accepted: 'مقبولة', rejected: 'مرفوضة', completed: 'مكتملة' };
+const OP_STATUS_AR = { functional: 'عاملة', temporarily_closed: 'مغلقة مؤقتاً', under_construction: 'تحت الإنشاء', closed: 'مغلقة' };
+const isClosed = (h) => ['closed', 'temporarily_closed', 'under_construction'].includes(h.operational_status);
+// وقت بيانات الأسرّة تحديداً فقط — بلا وقت معروف يظهر «غير معروف»،
+// ولا يُستبدل بوقت أي تعديل آخر حتى لا تبدو بيانات قديمة حديثة
+const bedsStamp = (h) => h.beds_updated_at || null;
+const FRESH_AR = { fresh: 'بيانات حديثة', aging: 'بيانات اليوم', stale: 'بيانات قديمة — اتصل للتأكيد', 'very-stale': 'بيانات قديمة جداً — اتصل للتأكيد', unknown: 'وقت التحديث غير معروف' };
+const freshBadge = (iso) => freshnessOf(iso).level;
 
 export default function Home() {
   const [lang, setLang] = useState('ar'); // العربية افتراضياً
   const t = useCallback((text) => translate(lang, text), [lang]);
   useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('lang');
     const saved = window.localStorage.getItem('sudanese-care-lang');
-    if (saved && LANGUAGES.some((l) => l.code === saved)) setLang(saved);
+    const pick = [fromUrl, saved].find((c) => c && LANGUAGES.some((l) => l.code === c));
+    if (pick) setLang(pick);
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }, []);
   useEffect(() => {
@@ -86,6 +113,7 @@ export default function Home() {
     document.documentElement.lang = lang;
     document.documentElement.dir = dirFor(lang);
     window.localStorage.setItem('sudanese-care-lang', lang);
+    document.title = lang === 'en' ? 'SUDANESE CARE — ICU beds & health centers' : 'SUDANESE CARE — أسرّة العناية المكثفة والمراكز الصحية';
   }, [lang]);
   const [hospitals, setHospitals] = useState([]);
   const [me, setMe] = useState(null);
@@ -115,14 +143,19 @@ export default function Home() {
   const [loadError, setLoadError] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [sessionExp, setSessionExp] = useState(null);
-  const [pwForm, setPwForm] = useState({ next: '', confirm: '' });
+  const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' });
+  const [adminExists, setAdminExists] = useState(null); // null = لم يُتحقق بعد؛ نموذج المدير يظهر فقط إن كان false
   const [profileForm, setProfileForm] = useState(null);
   const [refForm, setRefForm] = useState({ recipientId: '', summary: '', needed: '', urgency: 'normal' });
   const [privateContacts, setPrivateContacts] = useState({}); // أرقام الطوارئ: مدير/مشرف/المؤسسة فقط
+  const [doctors, setDoctors] = useState([]);
+  const [unitF, setUnitF] = useState(''); const [specF, setSpecF] = useState('');
   const [quick, setQuick] = useState({ name: '', country: DEFAULT_COUNTRY, username: '', password: '' });
   const [handover, setHandover] = useState(null);
+  const [lastLoaded, setLastLoaded] = useState(null);
 
-  const isManager = me && ['admin', 'supervisor'].includes(me.role);
+  const mustChange = !!me?.must_change_password;
+  const isManager = me && me.active && !mustChange && ['admin', 'supervisor'].includes(me.role);
   const unread = notifications.filter((n) => !n.is_read).length;
   // قائمة جانبية منزلقة: لا تغطي المعلومات إلا عند فتحها، وتُغلق بالخلفية أو Escape
   useEffect(() => {
@@ -134,7 +167,12 @@ export default function Home() {
     document.body.style.overflow = 'hidden';
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; menuBtnRef.current?.focus(); };
   }, [drawerOpen]);
-  const go = useCallback((k) => { setTab(k); setDrawerOpen(false); window.scrollTo({ top: 0 }); }, []);
+  const go = useCallback((k) => {
+    // كلمة أولية لم تُغيّر بعد: لا تبويبات حساب حتى يغيّرها (اللوحة العامة فقط)
+    const dest = mustChange && !['board', 'offers', 'login'].includes(k) ? 'login' : k;
+    setTab(dest); setDrawerOpen(false); window.scrollTo({ top: 0 });
+  }, [mustChange]);
+  useEffect(() => { if (mustChange) setTab('login'); }, [mustChange]);
   const goCreateUser = useCallback(() => {
     setTab('admin'); setDrawerOpen(false);
     setTimeout(() => document.getElementById('create-user')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
@@ -152,42 +190,105 @@ export default function Home() {
   }, []);
 
   const load = useCallback(async () => {
-    const { data, error: hErr } = await supabase.from('hospitals').select('*').order('name');
-    setLoadError(hErr ? hErr.message : ''); setLoading(false);
-    setHospitals(data || []);
+    // الحساب أولاً: الموقوف/غير المكتمل يُسجَّل خروجه فوراً، ومن عليه تغيير
+    // كلمته الأولية لا تُحمَّل له أي بيانات حساب حتى يغيّرها.
+    let { data: { user } } = await supabase.auth.getUser();
+    let p = null;
+    if (user) {
+      const { data } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      p = data || null;
+      if (!p || !p.active) {
+        await supabase.auth.signOut().catch(() => {});
+        user = null; p = null;
+        setMsg(t('هذا الحساب موقوف أو غير مكتمل — تواصل مع مدير المنصة'));
+      }
+    }
+    const canUse = !!p && !p.must_change_password;
+    const manager = canUse && ['admin', 'supervisor'].includes(p.role);
+    setMe(p);
+    if (p) setAdminExists(true);
+    else {
+      const { data: exists, error: existsErr } = await supabase.rpc('admin_exists');
+      setAdminExists(existsErr ? null : !!exists);
+    }
+    // العامة والعاملون على عروض محدودة الأعمدة؛ الجداول الكاملة لمن يحتاجها
+    // فقط (المدير/المشرف، وحساب المؤسسة لمؤسسته) فلا يصل بريد/مسؤول منشأة
+    // ولا هاتف طبيب إلى زائر أو حساب لا يحتاجه.
+    const mergeById = (pub, extra) => {
+      const map = new Map((pub || []).map((x) => [x.id, x]));
+      (extra || []).forEach((x) => map.set(x.id, { ...map.get(x.id), ...x }));
+      return [...map.values()];
+    };
+    const { data, error: hErr } = await supabase.from('public_hospitals').select('*').order('name');
+    setLoadError(hErr ? hErr.message : ''); setLoading(false); if (!hErr) setLastLoaded(new Date());
+    let hospRows = data || [];
+    if (manager) {
+      const { data: full } = await supabase.from('hospitals').select('*').order('name');
+      if (full) hospRows = full;
+    } else if (canUse && p.role === 'hospital' && p.hospital_id) {
+      const { data: own } = await supabase.from('hospitals').select('*').eq('id', p.hospital_id);
+      hospRows = mergeById(hospRows, own);
+    }
+    setHospitals(hospRows);
     const { data: setting } = await supabase.from('platform_settings')
       .select('value').eq('key', 'default_country').maybeSingle();
     if (setting?.value) {
       setDefaultCountry(setting.value);
       setCountryF((cur) => (cur === DEFAULT_COUNTRY ? setting.value : cur));
     }
-    const { data: off } = await supabase.from('health_offers').select('*').order('created_at', { ascending: false });
-    setOffers(off || []);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: p } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-      setMe(p || null);
-      const { data: ps } = await supabase.from('profiles').select('*').order('display_name');
+    const { data: docs } = await supabase.from('public_doctors').select('*').order('specialty').order('name');
+    let docRows = docs || [];
+    if (canUse && (manager || p.role === 'updater')) {
+      const { data: full } = await supabase.from('doctors').select('*').order('specialty').order('name');
+      if (full) docRows = full;
+    } else if (canUse && p.role === 'hospital') {
+      const { data: own } = await supabase.from('doctors').select('*').eq('hospital_id', p.hospital_id);
+      docRows = mergeById(docRows, own);
+    }
+    setDoctors(docRows);
+    const { data: off } = await supabase.from('public_offers').select('*').order('created_at', { ascending: false });
+    let offerRows = off || [];
+    if (manager) {
+      const { data: full } = await supabase.from('health_offers').select('*').order('created_at', { ascending: false });
+      if (full) offerRows = full;
+    } else if (canUse) {
+      const { data: own } = await supabase.from('health_offers').select('*').eq('submitted_by', p.id);
+      offerRows = mergeById(offerRows, own);
+    }
+    setOffers(offerRows);
+    if (canUse) {
+      // المدير/المشرف يريان الحسابات كاملة للإدارة؛ غيرهما دليل محدود
+      // (اسم/دور/مؤسسة فقط، بلا هاتف ولا آخر دخول)
+      const { data: ps } = manager
+        ? await supabase.from('profiles').select('*').order('display_name')
+        : await supabase.from('staff_directory').select('*').order('display_name');
       setProfiles(ps || []);
       const { data: ts } = await supabase.from('tasks').select('*')
         .order('due_date', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false });
       setTasks(ts || []);
       const { data: rs } = await supabase.from('referrals').select('*').order('created_at', { ascending: false });
       setReferrals(rs || []);
-      await loadNotifications(user.id);
-      if (p && ['admin', 'supervisor', 'hospital'].includes(p.role)) {
+      await loadNotifications(p.id);
+      if (['admin', 'supervisor', 'hospital'].includes(p.role)) {
         const { data: a } = await supabase.from('audit_log').select('*').order('created_at', { ascending: false }).limit(100);
         setAudit(a || []);
-      }
-      if (p && ['admin', 'supervisor', 'hospital'].includes(p.role)) {
         const { data: priv } = await supabase.from('institution_private').select('*');
         setPrivateContacts(Object.fromEntries((priv || []).map((x) => [x.hospital_id, x])));
-      } else setPrivateContacts({});
+      } else { setAudit([]); setPrivateContacts({}); }
+    } else {
+      setProfiles([]); setTasks([]); setNotifications([]); setReferrals([]);
+      setAudit([]); setPrivateContacts({});
+    }
+    if (user) {
       const { data: { session } } = await supabase.auth.getSession();
       setSessionExp(session?.expires_at ? new Date(session.expires_at * 1000) : null);
-    } else { setMe(null); setTasks([]); setNotifications([]); setReferrals([]); }
-  }, [loadNotifications]);
+    } else setSessionExp(null);
+  }, [loadNotifications, t]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const id = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 90000);
+    return () => clearInterval(id);
+  }, [load]);
   // تحديث الإشعارات دورياً حتى يراها كل فرد دون إعادة تحميل الصفحة
   useEffect(() => {
     if (!me) return undefined;
@@ -208,18 +309,35 @@ export default function Home() {
   const states = useMemo(() => [...new Set(
     hospitals.filter((h) => !countryF || countryOf(h) === countryF)
       .map((h) => h.state).filter(Boolean))].sort(), [hospitals, countryF]);
+  const doctorsOf = useCallback((hid) => doctors.filter((d) => d.hospital_id === hid && d.active), [doctors]);
   const shown = useMemo(() => {
-    const r = hospitals.filter((h) =>
-      (!countryF || countryOf(h) === countryF) &&
-      (!stateF || h.state === stateF) &&
-      (!q || `${h.name} ${h.city} ${h.state} ${countryOf(h)}`.includes(q)));
-    r.sort((a, b) => sort === 'recent'
-      ? new Date(b.updated_at) - new Date(a.updated_at)
-      : beds(b) - beds(a));
+    const r = hospitals.filter((h) => {
+      if (countryF && countryOf(h) !== countryF) return false;
+      if (stateF && h.state !== stateF) return false;
+      if (specF && !(h.specialties || []).includes(specF)
+          && !doctorsOf(h.id).some((d) => d.specialty === specF)) return false;
+      if (unitF === 'dialysis' && (!h.has_dialysis || isClosed(h))) return false;
+      if (unitF && unitF !== 'dialysis' && (!(h[unitF] > 0) || isClosed(h))) return false;
+      if (!q.trim()) return true;
+      const hay = `${h.name} ${h.name_en || ''} ${h.city} ${h.state} ${countryOf(h)} ${translate('en', countryOf(h))} ${h.address || ''} ${h.description || ''} ${h.opening_hours || ''} ${(h.services || []).join(' ')} ${(h.specialties || []).map((sp) => `${sp} ${translate('en', sp)}`).join(' ')} ${h.has_dialysis ? 'غسيل كلوي dialysis haemodialysis hemodialysis' : ''} ${UNITS.filter(([k]) => h[k] > 0).map(([k, label]) => `${UNIT_SHORT[k]} ${label}`).join(' ')} ${doctorsOf(h.id).map((d) => `${d.name} ${d.name_en || ''} ${d.specialty} ${translate('en', d.specialty || '')} ${d.title || ''}`).join(' ')} ${phoneDigits(h.phone)}`;
+      return matchesSearch(hay, q) || (phoneDigits(q).length >= 4 && phoneDigits(h.phone).includes(phoneDigits(q)));
+    });
+    // الترتيب بالأسرّة يراعي الحداثة والإغلاق: سرير مؤكد حديث قبل عدد كبير قديم/مغلق
+    const score = (h) => {
+      if (isClosed(h) || !hasData(h)) return -1;
+      const f = freshnessOf(bedsStamp(h)).level;
+      const w = f === 'fresh' ? 1 : f === 'aging' ? 0.8 : f === 'stale' ? 0.45 : 0.25;
+      return beds(h) * w * (h.confirmed ? 1 : 0.7);
+    };
+    r.sort((a, b) => {
+      if (sort === 'recent') return new Date(bedsStamp(b) || 0) - new Date(bedsStamp(a) || 0);
+      if (sort === 'name') return String(a.name).localeCompare(String(b.name), 'ar');
+      return score(b) - score(a) || beds(b) - beds(a);
+    });
     return r;
-  }, [hospitals, q, countryF, stateF, sort]);
+  }, [hospitals, q, countryF, stateF, sort, unitF, specF, doctorsOf]);
 
-  const canEdit = (h) => me && (['admin', 'supervisor', 'updater'].includes(me.role)
+  const canEdit = (h) => me && me.active && !me.must_change_password && (['admin', 'supervisor', 'updater'].includes(me.role)
     || (me.role === 'hospital' && me.hospital_id === h.id));
 
   const auditIt = async (action, details) => {
@@ -228,9 +346,11 @@ export default function Home() {
 
   const updateHospital = async (h, patch) => {
     const { emergency_phone, emergency_contact_name, ...rest } = patch;
-    const { error } = await supabase.from('hospitals')
-      .update({ ...rest, updated_by: `${me.display_name} (@${me.username})`, needs_verification: false })
-      .eq('id', h.id);
+    // حفظ المحرر لا يؤكّد الأعداد وحده: التأكيد/إلغاء طلب التحقق فقط إن
+    // تغيّرت أعداد الأسرّة فعلاً (المحرر يرسل confirmed حينها فقط)
+    const patch2 = { ...rest, updated_by: `${me.display_name} (@${me.username})` };
+    if ('confirmed' in rest) patch2.needs_verification = !rest.confirmed;
+    const { error } = await supabase.from('hospitals').update(patch2).eq('id', h.id);
     if (error) return setMsg(error.message);
     if (emergency_phone !== undefined || emergency_contact_name !== undefined) {
       const { error: pErr } = await supabase.from('institution_private').upsert({
@@ -243,11 +363,42 @@ export default function Home() {
     setMsg(t('تم التحديث')); load();
   };
 
+  // تأكيد صريح مستقل: راجعت الأعداد الآن وهي كما هي (يُسجَّل في التدقيق)
+  const confirmBeds = async (h) => {
+    if (!window.confirm(t('أكّدت أعداد الأسرّة الآن بعد مراجعتها فعلاً؟ سيُختم وقت التأكيد الآن ويُسجَّل باسمك.'))) return;
+    const { error } = await supabase.rpc('confirm_beds', { p_hospital: h.id });
+    if (error) return setMsg(error.message);
+    setMsg(t('أُكّدت أعداد الأسرّة الآن')); load();
+  };
+
+  // الأطباء والتخصصات: المؤسسة تعدّل أطباءها، والمدير/المشرف إشرافاً على الكل
+  const saveDoctor = async (hospitalId, doc) => {
+    if (doc.name.trim().length < 2) return setMsg(t('اسم الطبيب قصير جداً'));
+    if (doc.phone && !isValidPhone(doc.phone)) return setMsg(t('رقم هاتف الطبيب غير صالح'));
+    const payload = { hospital_id: hospitalId, name: doc.name.trim().slice(0, 120), name_en: (doc.name_en || '').trim().slice(0, 120),
+      specialty: doc.specialty || '', title: doc.title || '', clinic_hours: (doc.clinic_hours || '').trim().slice(0, 120),
+      phone: (doc.phone || '').trim(), active: doc.active !== false, created_by: me.id };
+    const { error } = doc.id
+      ? await supabase.from('doctors').update(payload).eq('id', doc.id)
+      : await supabase.from('doctors').insert(payload);
+    if (error) return setMsg(error.message);
+    setMsg(t('حُفظ بيانات الطبيب')); load();
+  };
+  const deleteDoctor = async (doc) => {
+    if (!window.confirm(`${t('حذف الطبيب')} ${doc.name}؟`)) return;
+    const { error } = await supabase.from('doctors').delete().eq('id', doc.id);
+    if (error) return setMsg(error.message);
+    setMsg(t('حُذف الطبيب')); load();
+  };
+
   // إضافة مؤسسة بالاسم فقط ثم إنشاء يوزرها في تدفق واحد (مدير/مشرف)
   const quickAddInstitution = async (e) => {
     e.preventDefault();
     const name = quick.name.trim();
-    if (!name) return;
+    if (name.length < 2) return setMsg(t('اسم المؤسسة قصير جداً'));
+    if (hospitals.some((h) => h.name.trim() === name)) return setMsg(t('توجد مؤسسة بهذا الاسم أصلاً'));
+    if (quick.username.trim() && !/^[a-z0-9._]{4,30}$/.test(quick.username.trim().toLowerCase())) return setMsg(t('اسم مستخدم غير صالح أو محجوز'));
+    if (quick.password && !strongPassword(quick.password, quick.username)) return setMsg(t('كلمة المرور: 12 حرفاً على الأقل مع كبير وصغير ورقم ورمز، ولا تحتوي اسم المستخدم'));
     const taken = profiles.map((x) => x.username);
     const username = (quick.username.trim().toLowerCase() || suggestUsername(name, taken));
     const password = quick.password || genPassword();
@@ -282,6 +433,8 @@ export default function Home() {
   // إضافة منشأة جديدة بدولتها (للمدير)
   const addFacility = async (e) => {
     e.preventDefault();
+    if (facilityForm.name.trim().length < 2) return setMsg(t('اسم المؤسسة قصير جداً'));
+    if (hospitals.some((h) => h.name.trim() === facilityForm.name.trim())) return setMsg(t('توجد مؤسسة بهذا الاسم أصلاً'));
     const { error } = await supabase.from('hospitals').insert({
       name: facilityForm.name.trim(), country: facilityForm.country || DEFAULT_COUNTRY,
       city: facilityForm.city.trim(), state: facilityForm.state.trim(),
@@ -311,13 +464,21 @@ export default function Home() {
     });
     if (error) return setMsg(t('اسم المستخدم أو كلمة المرور غير صحيحة'));
     const { data: { user } } = await supabase.auth.getUser();
-    if (user) await supabase.from('profiles').update({ last_login_at: new Date().toISOString() }).eq('id', user.id);
+    if (user) {
+      const { data: p } = await supabase.from('profiles').select('active').eq('id', user.id).maybeSingle();
+      if (!p || !p.active) { await supabase.auth.signOut(); return setMsg(t('هذا الحساب موقوف أو غير مكتمل — تواصل مع مدير المنصة')); }
+      await supabase.rpc('touch_last_login'); // ختم آخر دخول من الخادم، لا كتابة مباشرة
+    }
+    setForm({ ...form, password: '' });
     setMsg(t('تم تسجيل الدخول')); load();
   };
 
   // إنشاء حساب المدير أول مرة: يسجل بنفسه ثم يُنشأ ملفه كمدير
   const setupAdmin = async (e) => {
     e.preventDefault();
+    if (!/^[a-z0-9._]{4,30}$/.test(form.username.trim().toLowerCase())) return setMsg(t('اسم مستخدم غير صالح أو محجوز'));
+    if (!strongPassword(form.password, form.username)) return setMsg(t('كلمة المرور: 12 حرفاً على الأقل مع كبير وصغير ورقم ورمز، ولا تحتوي اسم المستخدم'));
+    if (form.personalPageUrl && !normalizeHttpUrl(form.personalPageUrl)) return setMsg(t('رابط غير صالح — يجب أن يبدأ بـ https://'));
     const { data, error } = await supabase.auth.signUp({
       email: usernameToEmail(form.username), password: form.password,
     });
@@ -326,9 +487,10 @@ export default function Home() {
     if (!uid) return setMsg(t('تحقق من إعدادات تأكيد البريد في Supabase ثم سجل الدخول'));
     const { error: pErr } = await supabase.from('profiles').insert({
       id: uid, username: form.username.toLowerCase(), display_name: form.displayName || 'المدير',
-      personal_page_url: form.personalPageUrl, role: 'admin',
+      personal_page_url: normalizeHttpUrl(form.personalPageUrl), role: 'admin',
     });
     if (pErr) return setMsg(pErr.message);
+    setAdminExists(true);
     setMsg(t('تم إنشاء حساب المدير')); load();
   };
 
@@ -341,37 +503,53 @@ export default function Home() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
       body: JSON.stringify(form),
     });
-    const j = await r.json();
-    setMsg(r.ok ? `${t('إنشاء الحساب')}: ${t(ROLE_AR[form.role] || '')} @${form.username}` : j.error);
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? `${t('إنشاء الحساب')}: ${t(ROLE_AR[form.role] || '')} @${form.username}` : (j.error || t('تعذّر إنشاء الحساب')));
     if (r.ok) setForm({ ...form, username: '', password: '', displayName: '', personalPageUrl: '' });
     load();
   };
 
-  // تغيير كلمة المرور (إجباري عند أول دخول للحسابات المنشأة من الإدارة)
+  // تغيير كلمة المرور عبر مسار الخادم فقط: يتحقق من الحالية، يغيّر،
+  // يمسح إلزام التغيير، ويلغي الجلسات. لا كتابة مباشرة في profiles.
   const changePassword = async (e) => {
     e.preventDefault();
     const pw = pwForm.next;
+    if (!pwForm.current) return setMsg(t('أدخل كلمة المرور الحالية'));
     if (pw !== pwForm.confirm) return setMsg(t('كلمتا المرور غير متطابقتين'));
-    if (pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)
-        || pw.toLowerCase().includes(me.username)) {
+    if (pw === pwForm.current) return setMsg(t('كلمة المرور الجديدة مطابقة للحالية — اختر كلمة مختلفة'));
+    if (!strongPassword(pw, me.username)) {
       return setMsg(t('كلمة المرور: 12 حرفاً على الأقل مع كبير وصغير ورقم ورمز، ولا تحتوي اسم المستخدم'));
     }
-    const { error } = await supabase.auth.updateUser({ password: pw });
-    if (error) return setMsg(error.message);
-    await supabase.from('profiles').update({
-      must_change_password: false, password_changed_at: new Date().toISOString(),
-    }).eq('id', me.id);
-    await auditIt('تغيير كلمة المرور', `@${me.username}`);
-    setPwForm({ next: '', confirm: '' });
-    setMsg(t('تم تغيير كلمة المرور بنجاح')); load();
+    const { data: { session } } = await supabase.auth.getSession();
+    const r = await fetch('/api/account/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
+      body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pw }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setMsg(j.error || t('تعذّر تغيير كلمة المرور — حاول مجدداً'));
+    setPwForm({ current: '', next: '', confirm: '' });
+    if (j.sessionsRevoked) {
+      await supabase.auth.signOut().catch(() => {});
+      setMe(null); setTab('login');
+      setMsg(t('تم تغيير كلمة المرور بنجاح — سجّل الدخول بالكلمة الجديدة'));
+    } else {
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+      setMsg(t('تم تغيير كلمة المرور بنجاح'));
+    }
+    load();
   };
 
   // تعديل بيانات الحساب الشخصية
   const saveProfile = async (e) => {
     e.preventDefault();
+    if (me.must_change_password) return setMsg(t('غيّر كلمة المرور الأولية أولاً'));
+    if (!profileForm?.display_name?.trim()) return setMsg(t('الاسم مطلوب'));
+    if (profileForm.personal_page_url?.trim() && !normalizeHttpUrl(profileForm.personal_page_url)) return setMsg(t('رابط غير صالح — يجب أن يبدأ بـ https://'));
+    if (profileForm.phone?.trim() && !isValidPhone(profileForm.phone)) return setMsg(t('رقم الهاتف غير صالح'));
     const { error } = await supabase.from('profiles').update({
       display_name: profileForm.display_name.trim(),
-      personal_page_url: profileForm.personal_page_url.trim(),
+      personal_page_url: normalizeHttpUrl(profileForm.personal_page_url),
       phone: profileForm.phone.trim(),
       preferred_language: lang,
     }).eq('id', me.id);
@@ -384,20 +562,23 @@ export default function Home() {
   const resetPassword = async (target) => {
     const pw = window.prompt(t('أدخل كلمة مرور أولية قوية لهذا الحساب (12 حرفاً: كبير وصغير ورقم ورمز). سلّمها لصاحبها بنفسك وسيغيّرها عند أول دخول.'));
     if (!pw) return;
+    if (!strongPassword(pw, target.username)) return setMsg(t('كلمة المرور: 12 حرفاً على الأقل مع كبير وصغير ورقم ورمز، ولا تحتوي اسم المستخدم'));
     const { data: { session } } = await supabase.auth.getSession();
     const r = await fetch('/api/admin/reset-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
       body: JSON.stringify({ userId: target.id, password: pw }),
     });
-    const j = await r.json();
-    setMsg(r.ok ? `${t('أُعيد تعيين كلمة المرور الأولية لـ')} @${target.username}` : j.error);
+    const j = await r.json().catch(() => ({}));
+    setMsg(r.ok ? `${t('أُعيد تعيين كلمة المرور الأولية لـ')} @${target.username} — ${t('وأُلغيت جلساته السابقة')}` : (j.error || t('تعذّر إعادة التعيين')));
     load();
   };
 
   // المهام
   const assignTask = async (e) => {
     e.preventDefault();
+    if (!taskForm.assigneeId) return setMsg(t('اختر الفرد…'));
+    if (isExpiredDate(taskForm.dueDate)) return setMsg(t('تاريخ الاستحقاق في الماضي'));
     const { error } = await supabase.from('tasks').insert({
       title: taskForm.title.trim(), description: taskForm.description.trim(),
       assignee_id: taskForm.assigneeId, created_by: me.id,
@@ -410,8 +591,8 @@ export default function Home() {
     setTaskForm({ title: '', description: '', assigneeId: '', dueDate: '', priority: 'normal', hospitalId: '' });
     load();
   };
-  const setTaskStatus = async (t, status) => {
-    const { error } = await supabase.from('tasks').update({ status }).eq('id', t.id);
+  const setTaskStatus = async (task, status) => {
+    const { error } = await supabase.from('tasks').update({ status }).eq('id', task.id);
     if (error) return setMsg(error.message);
     setMsg(`${t('المهام')}: ${t(TASK_STATUS_AR[status])}`); load();
   };
@@ -422,8 +603,9 @@ export default function Home() {
 
   // الإشعارات
   const markRead = async (n) => {
-    await supabase.from('notifications').update({ is_read: true }).eq('id', n.id);
-    if (n.tab) setTab(n.tab);
+    const { error } = await supabase.from('notifications').update({ is_read: true }).eq('id', n.id);
+    if (error) return setMsg(error.message);
+    if (['board', 'offers', 'tasks', 'notifications', 'referrals', 'messages', 'institution', 'login', 'admin'].includes(n.tab)) setTab(n.tab);
     loadNotifications(me.id);
   };
   const markAllRead = async () => {
@@ -434,6 +616,7 @@ export default function Home() {
   // العروض الصحية
   const submitOffer = async (e) => {
     e.preventDefault();
+    if (isExpiredDate(offerForm.validUntil)) return setMsg(t('تاريخ انتهاء العرض في الماضي'));
     const hospitalId = me.role === 'hospital' ? me.hospital_id : (offerForm.hospitalId || null);
     const { error } = await supabase.from('health_offers').insert({
       title: offerForm.title.trim(), description: offerForm.description.trim(),
@@ -456,6 +639,8 @@ export default function Home() {
   // الإحالات
   const sendReferral = async (e) => {
     e.preventDefault();
+    if (!refForm.recipientId || refForm.recipientId === me.id) return setMsg(t('اختر المستقبِل…'));
+    if (/\b(0\d{9}|\+?\d{11,})\b/.test(refForm.summary)) return setMsg(t('لا تضع أرقام هواتف أو بيانات تعريف بالمريض في ملخص الإحالة'));
     const recipient = profiles.find((p) => p.id === refForm.recipientId);
     const { error } = await supabase.from('referrals').insert({
       sender_id: me.id, recipient_id: refForm.recipientId,
@@ -485,7 +670,8 @@ export default function Home() {
 
   const send = async () => {
     if (!draft.trim() || !threadWith) return;
-    await supabase.from('messages').insert({ sender_id: me.id, recipient_id: threadWith.id, body: draft.trim() });
+    const { error } = await supabase.from('messages').insert({ sender_id: me.id, recipient_id: threadWith.id, body: draft.trim().slice(0, 2000) });
+    if (error) return setMsg(error.message);
     await auditIt('مراسلة', `رسالة إلى ${threadWith.display_name} (@${threadWith.username})`);
     setDraft(''); openThread(threadWith);
   };
@@ -499,8 +685,8 @@ export default function Home() {
   const tabs = [
     ['board', t('المستشفيات'), '🏥'],
     ['offers', t('العروض الصحية'), '🏷️'],
-    ...(me?.role === 'hospital' ? [['institution', t('بيانات مؤسستي'), '🏢']] : []),
-    ...(me ? [
+    ...(me?.role === 'hospital' && !mustChange ? [['institution', t('بيانات مؤسستي'), '🏢']] : []),
+    ...(me && !mustChange ? [
       ['tasks', t('مهامي'), '📋', openTasks],
       ['notifications', t('إشعاراتي'), '🔔', unread],
       ['referrals', t('الإحالات'), '🔁'],
@@ -582,8 +768,9 @@ export default function Home() {
         <div className="card alert">
           {t('⚠️ تنبيه: اتصل بالمستشفى قبل التحرك، فعدد الأسرّة يتغير بسرعة. انتبه لحالة التأكيد ووقت آخر تحديث.')}
         </div>
+        {!isConfigured && <div className="card danger" role="alert">{t('المنصة غير مهيأة بعد: أضف NEXT_PUBLIC_SUPABASE_URL و NEXT_PUBLIC_SUPABASE_ANON_KEY في إعدادات النشر.')}</div>}
         {msg && <div className="card" role="status" aria-live="polite">{msg}</div>}
-        {me?.role === 'hospital' && tab !== 'institution' && (() => {
+        {me?.role === 'hospital' && !mustChange && tab !== 'institution' && (() => {
           const h = hospitals.find((x) => x.id === me.hospital_id);
           const missing = requiredMissing(h, privateContacts[me.hospital_id]);
           return h && missing.length > 0 ? (
@@ -610,87 +797,166 @@ export default function Home() {
           <>
             <div className="row">
               <div style={{ flex: 1 }}>
-                <label>{t('الدولة')}</label>
-                <select value={countryF} onChange={(e) => { setCountryF(e.target.value); setStateF(''); }}>
+                <label htmlFor="f-country">{t('الدولة')}</label>
+                <select id="f-country" value={countryF} onChange={(e) => { setCountryF(e.target.value); setStateF(''); }}>
                   <option value="">{t('كل الدول')}</option>
                   {countryOptions.map((c) => (
                     <option key={c} value={c}>{t(c)}{c === defaultCountry ? ' ★' : ''}{countryCounts[c] ? ` (${countryCounts[c]})` : ''}</option>
                   ))}
                 </select>
               </div>
-              <div style={{ flex: 2 }}><label>{t('بحث')}</label><input placeholder={t('ابحث بالاسم أو المدينة أو الولاية…')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
+              <div style={{ flex: 2 }}><label htmlFor="f-q">{t('بحث')}</label><input id="f-q" type="search" autoComplete="off" placeholder={t('ابحث باسم المستشفى أو الطبيب أو التخصص أو الخدمة…')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
               <div style={{ flex: 1 }}>
-                <label>{t('الولاية/المحافظة')}</label>
-                <select value={stateF} onChange={(e) => setStateF(e.target.value)}>
+                <label htmlFor="f-state">{t('الولاية/المحافظة')}</label>
+                <select id="f-state" value={stateF} onChange={(e) => setStateF(e.target.value)}>
                   <option value="">{t('كل الولايات')}</option>
                   {states.map((s) => <option key={s}>{s}</option>)}
                 </select>
               </div>
               <div style={{ flex: 1 }}>
-                <label>{t('الترتيب')}</label>
-                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                <label htmlFor="f-unit">{t('سرير خالٍ / خدمة')}</label>
+                <select id="f-unit" value={unitF} onChange={(e) => setUnitF(e.target.value)}>
+                  <option value="">{t('كل الوحدات والخدمات')}</option>
+                  {UNITS.map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}
+                  <option value="dialysis">{t('الغسيل الكلوي (Dialysis)')}</option>
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="f-spec">{t('التخصص الطبي')}</label>
+                <select id="f-spec" value={specF} onChange={(e) => setSpecF(e.target.value)}>
+                  <option value="">{t('كل التخصصات')}</option>
+                  {SPECIALTIES.map((sp) => <option key={sp} value={sp}>{t(sp)}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label htmlFor="f-sort">{t('الترتيب')}</label>
+                <select id="f-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
                   <option value="beds">{t('الأكثر أسرّة متاحة')}</option>
                   <option value="recent">{t('الأحدث تحديثاً')}</option>
+                  <option value="name">{t('بالاسم')}</option>
                 </select>
               </div>
             </div>
             {loading && <><div className="skeleton" aria-hidden="true" /><p className="muted" role="status">{t('جارٍ تحميل المنشآت…')}</p></>}
             {!loading && shown.length === 0 && (
               <div className="card empty"><span className="icon" aria-hidden="true">🏥</span>
-                {t('لا منشآت مطابقة لبحثك بعد. جرّب دولة أو ولاية أخرى، أو امسح البحث.')}
+                {hospitals.length === 0
+                  ? t('لا منشآت مسجلة بعد في المنصة.')
+                  : t('لا منشآت مطابقة لبحثك بعد. جرّب دولة أو ولاية أخرى، أو امسح البحث.')}
+                {(q || stateF || unitF || specF) && (
+                  <p><button className="ghost" onClick={() => { setQ(''); setStateF(''); setUnitF(''); setSpecF(''); }}>{t('مسح البحث والفلاتر')}</button></p>
+                )}
               </div>
             )}
-            <p className="muted">{shown.length} {t('منشأة في')} {countryF ? t(countryF) : t('كل الدول')}{countryF === defaultCountry ? ` ${t('(دولة تركيز المنصة)')}` : ''}</p>
+            <div className="row toolbar">
+              <p className="muted" role="status" aria-live="polite" style={{ margin: 0 }}>
+                {shown.length} {t('منشأة في')} {countryF ? t(countryF) : t('كل الدول')}{countryF === defaultCountry ? ` ${t('(دولة تركيز المنصة)')}` : ''}
+                {lastLoaded && <> • {t('حُمّلت البيانات')} {rel(lastLoaded.toISOString())}</>}
+              </p>
+              <button type="button" className="ghost" onClick={() => load()}>↻ {t('تحديث الآن')}</button>
+              {(q || stateF || unitF || specF) && (
+                <button type="button" className="ghost" onClick={() => { setQ(''); setStateF(''); setUnitF(''); setSpecF(''); }}>{t('مسح البحث والفلاتر')}</button>
+              )}
+            </div>
             <div className="grid">
               {shown.map((h) => (
                 <div className="card" key={h.id}>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <b>{h.name}</b>
-                    {hasData(h)
-                      ? <span className={`badge ${h.confirmed ? 'ok' : 'warn'}`}>{beds(h)} {t(h.confirmed ? 'متاح مؤكد' : 'غير مؤكد')}</span>
-                      : <span className="badge warn">{t('لا بيانات')}</span>}
+                    {isClosed(h)
+                      ? <span className="badge stale">{t(OP_STATUS_AR[h.operational_status] || 'مغلقة')}</span>
+                      : hasData(h)
+                        ? <span className={`badge ${h.confirmed && ['fresh', 'aging'].includes(freshBadge(bedsStamp(h))) ? 'ok' : 'warn'}`}>{beds(h)} {t(h.confirmed ? 'متاح مؤكد' : 'غير مؤكد')}</span>
+                        : <span className="badge warn">{t('لا بيانات')}</span>}
                   </div>
                   <p className="muted">{h.city}{h.city && h.state ? ' — ' : ''}{h.state} — {t(countryOf(h))}</p>
                   <div className="row">
                     <span className="badge">{t(h.facility_type === 'health_center' ? 'مركز صحي' : 'مستشفى')}</span>
+                    {h.operational_status && h.operational_status !== 'functional' && <span className="badge stale">{t(OP_STATUS_AR[h.operational_status] || h.operational_status)}</span>}
+                    {hasData(h) && <span className={`badge fresh-${freshBadge(bedsStamp(h))}`}>{t(FRESH_AR[freshBadge(bedsStamp(h))])}</span>}
                     {(h.services || []).map((sv) => <span className="badge" key={sv}>{sv}</span>)}
                   </div>
+                  {h.icu_beds > 0 && !isClosed(h) && (
+                    <p className={`icu-headline${['stale', 'very-stale', 'unknown'].includes(freshBadge(bedsStamp(h))) ? ' stale' : ''}`}>
+                      {['stale', 'very-stale', 'unknown'].includes(freshBadge(bedsStamp(h))) ? '⚠️' : '✅'} {t('يوجد سرير خالٍ في العناية المركزة (ICU)')}: <b>{h.icu_beds}</b>
+                      {h.confirmed ? '' : ` (${t('غير مؤكد')})`}
+                      {['stale', 'very-stale'].includes(freshBadge(bedsStamp(h))) ? ` — ${t('بيانات قديمة — اتصل للتأكيد')}` : ''}</p>
+                  )}
                   {hasData(h) ? (
                     <div className="beds">
-                      <span>{t('مكثفة')}<b>{h.icu_beds ?? '—'}</b></span>
-                      <span>{t('وسيطة')}<b>{h.intermediate_beds ?? '—'}</b></span>
-                      {h.has_cardiac && <span>{t('قلبية')}<b>{h.cardiac_beds ?? '—'}</b></span>}
+                      {UNITS.filter(([k]) => h[k] !== null && h[k] !== undefined).map(([k, label]) => (
+                        <span key={k} title={t(label)}>{UNIT_SHORT[k]}<b>{h[k]}</b><small>{t(label)}</small></span>
+                      ))}
                     </div>
                   ) : <p className="muted">{t('لم تُحدَّث أعداد الأسرّة بعد')}</p>}
-                  <p className="muted">{t(h.confirmed ? '✅ مؤكد' : 'غير مؤكد')} • {t('آخر تحديث')} {rel(h.updated_at)} • {h.updated_by}</p>
+                  {h.has_dialysis && (
+                    <div className="dialysis-box" role="group" aria-label={t('الغسيل الكلوي (Dialysis)')}>
+                      <b>🩸 {t('الغسيل الكلوي (Dialysis)')}</b>
+                      <span>{t('ماكينات خالية الآن')}: <b>{h.dialysis_machines_available ?? '—'}</b>
+                        {h.dialysis_machines_total != null && <> {t('من إجمالي')} {h.dialysis_machines_total} {t('ماكينة')}</>}</span>
+                      {h.dialysis_shifts && <span>{t('الورديات (Shifts)')}: {h.dialysis_shifts}</span>}
+                      {h.dialysis_notes && <span>{h.dialysis_notes}</span>}
+                      <span className="muted">{t('آخر تحديث للغسيل الكلوي')}: {h.dialysis_updated_at ? rel(h.dialysis_updated_at) : t('لا بيانات')}
+                        {' '}<span className={`badge fresh-${freshBadge(h.dialysis_updated_at)}`}>{t(FRESH_AR[freshBadge(h.dialysis_updated_at)])}</span></span>
+                    </div>
+                  )}
+                  {(h.specialties || []).length > 0 && (
+                    <div className="row" aria-label={t('التخصصات الطبية')}>
+                      <b>{t('التخصصات')}:</b>
+                      {h.specialties.map((sp) => <span className="badge" key={sp}>{t(sp)}</span>)}
+                    </div>
+                  )}
+                  {doctorsOf(h.id).length > 0 && (
+                    <details>
+                      <summary>👨‍⚕️ {t('الأطباء')} ({doctorsOf(h.id).length})</summary>
+                      {doctorsOf(h.id).map((d) => (
+                        <p key={d.id} style={{ margin: '4px 0' }}>
+                          <b>{d.title ? `${t(d.title)} ` : ''}{d.name}</b>
+                          {d.specialty && <> — {t(d.specialty)}</>}
+                          {d.clinic_hours && <span className="muted"> • {t('العيادة')}: {d.clinic_hours}</span>}
+                          {d.phone && telHref(d.phone) && <> • <a href={telHref(d.phone)}>{d.phone}</a></>}
+                        </p>
+                      ))}
+                    </details>
+                  )}
+                  {(h.description || h.address || h.opening_hours || h.contact_name) && (
+                    <p className="muted">
+                      {h.description && <>{h.description}<br /></>}
+                      {h.address && <>📍 {h.address}<br /></>}
+                      {h.opening_hours && <>🕐 {t('ساعات العمل')}: {h.opening_hours}<br /></>}
+                      {h.contact_name && <>{t('مسؤول الطوارئ/الإحالة')}: {h.contact_name}</>}
+                    </p>
+                  )}
+                  <p className="muted">{t(h.confirmed ? '✅ مؤكد' : 'غير مؤكد')} • {t('آخر تحديث للأسرّة')} {bedsStamp(h) ? rel(bedsStamp(h)) : t('لا بيانات')} {h.updated_by ? <> • {h.updated_by}</> : null}</p>
                   <div className="row">
-                    {h.phone && <a className="btn" href={`tel:${h.phone}`}>{t('📞 اتصال')}</a>}
-                    {h.whatsapp && <a className="btn" href={`https://wa.me/${h.whatsapp.replace(/[^0-9]/g, '')}`}>{t('واتساب')}</a>}
-                    {h.email && <a className="btn" href={`mailto:${h.email}`}>{t('بريد')}</a>}
-                    {h.facebook_page_url && <a className="btn" href={h.facebook_page_url}>{t('فيسبوك')}</a>}
-                    {h.website_url && <a className="btn" href={h.website_url}>{t('الموقع')}</a>}
+                    {telHref(h.phone) && <a className="btn" href={telHref(h.phone)}>{t('📞 اتصال')}</a>}
+                    {telHref(h.phone_secondary) && <a className="btn" href={telHref(h.phone_secondary)}>{t('📞 اتصال')} 2</a>}
+                    {phoneDigits(h.whatsapp).length >= 7 && <a className="btn" href={`https://wa.me/${phoneDigits(h.whatsapp)}`} target="_blank" rel="noreferrer">{t('واتساب')}</a>}
+                    {isValidEmail(h.email) && <a className="btn" href={`mailto:${h.email.trim()}`}>{t('بريد')}</a>}
+                    {safeHttpUrl(h.facebook_page_url) && <a className="btn" href={safeHttpUrl(h.facebook_page_url)} target="_blank" rel="noreferrer">{t('فيسبوك')}</a>}
+                    {safeHttpUrl(h.website_url) && <a className="btn" href={safeHttpUrl(h.website_url)} target="_blank" rel="noreferrer">{t('الموقع')}</a>}
                     {(h.location_url || hasLocation(h)) && <a className="btn" href={directionsUrl(h)} target="_blank" rel="noreferrer">{t('الاتجاهات')}</a>}
                     {privateContacts[h.id]?.emergency_phone && (isManager || me?.hospital_id === h.id) && (
-                      <a className="btn" href={`tel:${privateContacts[h.id].emergency_phone}`}>
+                      <a className="btn" href={telHref(privateContacts[h.id].emergency_phone)}>
                         {t('🚨 طوارئ (للمشرفين فقط)')}: {privateContacts[h.id].emergency_phone}
                       </a>
                     )}
                     {!h.phone && !h.whatsapp && <span className="muted">{t('لا وسائل تواصل مسجلة بعد — تضيفها إدارة المستشفى')}</span>}
                   </div>
-                  {canEdit(h) && <HospitalEditor h={h} me={me} t={t} priv={privateContacts[h.id]} onSave={(patch) => updateHospital(h, patch)} />}
+                  {canEdit(h) && <HospitalEditor h={h} me={me} t={t} priv={privateContacts[h.id]} doctors={doctors.filter((d) => d.hospital_id === h.id)} onSaveDoctor={(doc) => saveDoctor(h.id, doc)} onDeleteDoctor={deleteDoctor} onSave={(patch) => updateHospital(h, patch)} onConfirmBeds={() => confirmBeds(h)} />}
                 </div>
               ))}
             </div>
           </>
         )}
 
-        {tab === 'tasks' && me && (
+        {tab === 'tasks' && me && !mustChange && (
           <>
             {isManager && (
               <div className="card">
                 <h3>{t('إسناد مهمة لفرد')}</h3>
                 <form onSubmit={assignTask}>
-                  <label>{t('عنوان المهمة')}</label><input required {...TF('title')} />
+                  <label>{t('عنوان المهمة')}</label><input required maxLength={200} {...TF('title')} />
                   <label>{t('الوصف')}</label><textarea rows={2} {...TF('description')} />
                   <label>{t('المسندة إليه')}</label>
                   <select required {...TF('assigneeId')}>
@@ -700,7 +966,7 @@ export default function Home() {
                     ))}
                   </select>
                   <div className="row">
-                    <div style={{ flex: 1 }}><label>{t('تاريخ الاستحقاق')}</label><input type="date" {...TF('dueDate')} /></div>
+                    <div style={{ flex: 1 }}><label>{t('تاريخ الاستحقاق')}</label><input type="date" min={new Date().toISOString().slice(0, 10)} {...TF('dueDate')} /></div>
                     <div style={{ flex: 1 }}>
                       <label>{t('الأولوية')}</label>
                       <select {...TF('priority')}>
@@ -729,26 +995,29 @@ export default function Home() {
                 </div>
               )}
               {visibleTasks.length === 0 && <p className="muted">{t('لا مهام هنا بعد.')}</p>}
-              {visibleTasks.map((t) => (
-                <div key={t.id} className="card" style={{ margin: '8px 0' }}>
+              {visibleTasks.map((task) => (
+                <div key={task.id} className="card" style={{ margin: '8px 0' }}>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <b>{t.title}</b>
-                    <span className={`badge ${t.status === 'done' ? 'ok' : t.priority === 'urgent' || t.priority === 'high' ? 'warn' : ''}`}>
-                      {t(TASK_STATUS_AR[t.status])} • {t('أولوية')} {t(PRIORITY_AR[t.priority])}
+                    <b>{task.title}</b>
+                    <span className={`badge ${task.status === 'done' ? 'ok' : task.priority === 'urgent' || task.priority === 'high' ? 'warn' : ''}`}>
+                      {t(TASK_STATUS_AR[task.status])} • {t('أولوية')} {t(PRIORITY_AR[task.priority])}
                     </span>
+                    {isExpiredDate(task.due_date) && !['done', 'cancelled'].includes(task.status) && (
+                      <span className="badge stale">⏰ {t('متأخرة عن الاستحقاق')}</span>
+                    )}
                   </div>
-                  {t.description && <p>{t.description}</p>}
+                  {task.description && <p>{task.description}</p>}
                   <p className="muted">
-                    {t('المسندة إليه')}: {profileName(t.assignee_id)} • {t('من:')} {profileName(t.created_by)}
-                    {t.hospital_id && <> • {hospitalName(t.hospital_id)}</>}
-                    {t.due_date && <> • {t('الاستحقاق:')} {t.due_date}</>}
-                    {' '}• {rel(t.created_at)}
+                    {t('المسندة إليه')}: {profileName(task.assignee_id)} • {t('من:')} {profileName(task.created_by)}
+                    {task.hospital_id && <> • {hospitalName(task.hospital_id)}</>}
+                    {task.due_date && <> • {t('الاستحقاق:')} {task.due_date}</>}
+                    {' '}• {rel(task.created_at)}
                   </p>
                   <div className="row">
-                    {t.status === 'pending' && <button onClick={() => setTaskStatus(t, 'in_progress')}>{t('بدء التنفيذ')}</button>}
-                    {t.status !== 'done' && t.status !== 'cancelled' && <button onClick={() => setTaskStatus(t, 'done')}>{t('تم الإنجاز ✅')}</button>}
-                    {isManager && t.status !== 'cancelled' && t.status !== 'done' && (
-                      <button className="ghost" onClick={() => setTaskStatus(t, 'cancelled')}>{t('إلغاء')}</button>
+                    {task.status === 'pending' && <button onClick={() => setTaskStatus(task, 'in_progress')}>{t('بدء التنفيذ')}</button>}
+                    {task.status !== 'done' && task.status !== 'cancelled' && <button onClick={() => setTaskStatus(task, 'done')}>{t('تم الإنجاز ✅')}</button>}
+                    {isManager && task.status !== 'cancelled' && task.status !== 'done' && (
+                      <button className="ghost" onClick={() => setTaskStatus(task, 'cancelled')}>{t('إلغاء')}</button>
                     )}
                   </div>
                 </div>
@@ -757,7 +1026,7 @@ export default function Home() {
           </>
         )}
 
-        {tab === 'notifications' && me && (
+        {tab === 'notifications' && me && !mustChange && (
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <h3>{t('إشعاراتي')}{unread ? ` (${unread} ${t('غير مقروء')})` : ''}</h3>
@@ -778,16 +1047,16 @@ export default function Home() {
 
         {tab === 'offers' && (
           <>
-            {me && ['admin', 'supervisor', 'updater', 'hospital'].includes(me.role) && (
+            {me && !mustChange && ['admin', 'supervisor', 'updater', 'hospital'].includes(me.role) && (
               <div className="card">
                 <h3>{t('تقديم عرض صحي')}</h3>
                 <p className="muted">{t('يبقى العرض معلّقاً ولا يظهر للعامة إلا بعد قبول المدير.')}</p>
                 <form onSubmit={submitOffer}>
-                  <label>{t('عنوان العرض')}</label><input required {...OF('title')} />
+                  <label>{t('عنوان العرض')}</label><input required maxLength={200} {...OF('title')} />
                   <label>{t('الوصف')}</label><textarea rows={2} {...OF('description')} />
                   <div className="row">
                     <div style={{ flex: 1 }}><label>{t('السعر/الخصم')}</label><input {...OF('priceText')} placeholder={t('مثال: خصم 20%')} /></div>
-                    <div style={{ flex: 1 }}><label>{t('صالح حتى')}</label><input type="date" {...OF('validUntil')} /></div>
+                    <div style={{ flex: 1 }}><label>{t('صالح حتى')}</label><input type="date" min={new Date().toISOString().slice(0, 10)} {...OF('validUntil')} /></div>
                   </div>
                   {me.role !== 'hospital' && (
                     <>
@@ -804,8 +1073,8 @@ export default function Home() {
             )}
             <div className="card">
               <h3>{t('العروض الصحية المعتمدة')}</h3>
-              {offers.filter((o) => o.status === 'approved').length === 0 && <p className="muted">{t('لا عروض معتمدة بعد.')}</p>}
-              {offers.filter((o) => o.status === 'approved').map((o) => (
+              {offers.filter((o) => o.status === 'approved' && !isExpiredDate(o.valid_until)).length === 0 && <p className="muted">{t('لا عروض معتمدة بعد.')}</p>}
+              {offers.filter((o) => o.status === 'approved' && !isExpiredDate(o.valid_until)).map((o) => (
                 <div key={o.id} className="card" style={{ margin: '8px 0' }}>
                   <b>{o.title}</b>{o.price_text && <span className="badge ok"> {o.price_text}</span>}
                   {o.description && <p>{o.description}</p>}
@@ -819,6 +1088,7 @@ export default function Home() {
                 {offers.filter((o) => o.status !== 'approved' && (isManager || o.submitted_by === me.id)).map((o) => (
                   <div key={o.id} className="card" style={{ margin: '8px 0' }}>
                     <b>{o.title}</b> <span className="badge warn">{t(OFFER_STATUS_AR[o.status])}</span>
+                    {isExpiredDate(o.valid_until) && <span className="badge stale">{t('منتهي الصلاحية')}</span>}
                     {o.description && <p>{o.description}</p>}
                     <p className="muted">{hospitalName(o.hospital_id)} • {t('قدّمه')} {profileName(o.submitted_by)} • {rel(o.created_at)}</p>
                     {isManager && o.status === 'pending' && (
@@ -834,7 +1104,7 @@ export default function Home() {
           </>
         )}
 
-        {tab === 'referrals' && me && (
+        {tab === 'referrals' && me && !mustChange && (
           <>
             <div className="card">
               <h3>{t('طلب إحالة جديد')}</h3>
@@ -846,7 +1116,7 @@ export default function Home() {
                     <option key={p.id} value={p.id}>{p.display_name} (@{p.username}) — {t(ROLE_AR[p.role])}</option>
                   ))}
                 </select>
-                <label>{t('ملخص الحالة (بلا اسم مريض)')}</label><textarea required rows={2} {...RF('summary')} />
+                <label>{t('ملخص الحالة (بلا اسم مريض)')}</label><textarea required rows={2} maxLength={1000} {...RF('summary')} />
                 <div className="row">
                   <div style={{ flex: 2 }}><label>{t('المطلوب')}</label><input {...RF('needed')} placeholder={t('سرير عناية مكثفة / غسيل كلى…')} /></div>
                   <div style={{ flex: 1 }}>
@@ -906,8 +1176,13 @@ export default function Home() {
               <p><button style={{ width: '100%' }}>{t('دخول')}</button></p>
             </form>
             <p className="muted">{t('نسيت كلمة المرور؟ تواصل مع مدير المنصة أو المشرف ليعيد تعيين كلمة مرور أولية لحسابك، وستغيّرها عند أول دخول. لا ترسل كلمة مرورك لأي شخص في المحادثات.')}</p>
+            {adminExists !== false && (
+              <p className="muted">{t('حسابات المنصة تُنشأ من إدارة المنصة فقط؛ لا يوجد تسجيل عام.')}</p>
+            )}
+            {adminExists === false && (<>
             <hr />
             <h3>{t('أول مرة؟ إنشاء حساب المدير (لصاحب المنصة فقط)')}</h3>
+            <p className="muted">{t('أنشئ حساب المدير فوراً بعد النشر، ثم عطّل التسجيل العام من لوحة Supabase كما في دليل النشر.')}</p>
             <form onSubmit={setupAdmin}>
               <label>{t('الاسم')}</label><input autoComplete="name" {...F('displayName')} />
               <label>{t('رابط صفحتك الشخصية')}</label><input {...F('personalPageUrl')} placeholder="https://facebook.com/…" />
@@ -916,6 +1191,7 @@ export default function Home() {
               <input required type="password" minLength={12} autoComplete="new-password" dir="ltr" {...F('password')} />
               <p><button className="ghost">{t('إنشاء حساب المدير')}</button></p>
             </form>
+            </>)}
           </div>
         )}
 
@@ -925,7 +1201,7 @@ export default function Home() {
               <h2>{t('حسابي')}</h2>
               <p><b>{me.display_name}</b> (@{me.username}) — {t('الدور:')} {t(ROLE_AR[me.role] || me.role)}</p>
               {me.hospital_id && <p className="muted">{t('المؤسسة:')} {hospitalName(me.hospital_id)}</p>}
-              {me.personal_page_url && <p><a href={me.personal_page_url}>{t('صفحتي الشخصية')}</a></p>}
+              {safeHttpUrl(me.personal_page_url) && <p><a href={safeHttpUrl(me.personal_page_url)} target="_blank" rel="noreferrer">{t('صفحتي الشخصية')}</a></p>}
               <p className="muted">
                 {t('مهامي المفتوحة:')} {myTasks.filter((t) => ['pending', 'in_progress'].includes(t.status)).length}
                 {' '}• {t('إشعارات غير مقروءة:')} {unread}
@@ -933,11 +1209,12 @@ export default function Home() {
                 {sessionExp && <> • {t('تنتهي الجلسة:')} {sessionExp.toLocaleString(lang === 'en' ? 'en' : 'ar')}</>}
               </p>
               <div className="row">
-                {me.role === 'hospital' && <button onClick={() => go('institution')}>{t('بيانات مؤسستي')}</button>}
+                {me.role === 'hospital' && !mustChange && <button onClick={() => go('institution')}>{t('بيانات مؤسستي')}</button>}
                 {isManager && <button onClick={goCreateUser}>➕ {t('إنشاء يوزر للمؤسسات')}</button>}
                 <button className="ghost" onClick={async () => { await supabase.auth.signOut(); setMe(null); setTab('board'); load(); }}>{t('تسجيل الخروج')}</button>
               </div>
             </div>
+            {!mustChange && (
             <div className="card">
               <h3>{t('بيانات حسابي')}</h3>
               <form onSubmit={saveProfile}>
@@ -954,9 +1231,13 @@ export default function Home() {
                 <p><button>{t('حفظ بيانات الحساب')}</button></p>
               </form>
             </div>
+            )}
             <div className={`card${me.must_change_password ? ' danger' : ''}`}>
               <h3>{t(me.must_change_password ? 'يجب تغيير كلمة المرور الأولية الآن' : 'تغيير كلمة المرور')}</h3>
               <form onSubmit={changePassword}>
+                <label>{t('كلمة المرور الحالية')}</label>
+                <input required type={showPw ? 'text' : 'password'} autoComplete="current-password" dir="ltr"
+                  value={pwForm.current} onChange={(e) => setPwForm({ ...pwForm, current: e.target.value })} />
                 <label>{t('كلمة المرور الجديدة (12 حرفاً: كبير وصغير ورقم ورمز)')}</label>
                 <div className="pw-wrap">
                   <input required type={showPw ? 'text' : 'password'} minLength={12} autoComplete="new-password" dir="ltr"
@@ -973,7 +1254,7 @@ export default function Home() {
           </>
         )}
 
-        {tab === 'institution' && me?.role === 'hospital' && (() => {
+        {tab === 'institution' && me?.role === 'hospital' && !mustChange && (() => {
           const h = hospitals.find((x) => x.id === me.hospital_id);
           if (!h) return <div className="card empty"><span className="icon" aria-hidden="true">🏥</span>{t('لم تُربط مؤسسة بحسابك بعد. تواصل مع مدير المنصة.')}</div>;
           const c = completeness(h, privateContacts[h.id]);
@@ -997,7 +1278,7 @@ export default function Home() {
                   {c.items.map(([label, ok]) => <li key={label}>{ok ? '✅' : '⬜'} {t(label)}</li>)}
                 </ul>
                 <p className="muted">{t('تعدّل من حسابك بيانات مؤسستك فقط: الأسرّة والخدمات ووسائل التواصل وساعات العمل والموقع. لا تستطيع تعديل مؤسسة أخرى.')}</p>
-                <HospitalEditor h={h} me={me} t={t} open priv={privateContacts[h.id]} onSave={(patch) => updateHospital(h, patch)} />
+                <HospitalEditor h={h} me={me} t={t} open priv={privateContacts[h.id]} doctors={doctors.filter((d) => d.hospital_id === h.id)} onSaveDoctor={(doc) => saveDoctor(h.id, doc)} onDeleteDoctor={deleteDoctor} onSave={(patch) => updateHospital(h, patch)} onConfirmBeds={() => confirmBeds(h)} />
               </div>
               <div className="card">
                 <h3>{t('عروض مؤسستي')}</h3>
@@ -1019,11 +1300,11 @@ export default function Home() {
           );
         })()}
 
-        {tab === 'messages' && me && (
+        {tab === 'messages' && me && !mustChange && (
           <div className="card">
             <h3>{t('مراسلة المستشفيات')}</h3>
             <div className="row">
-              {profiles.filter((p) => p.id !== me.id && ['hospital', 'admin', 'supervisor', 'updater'].includes(p.role)).map((p) => (
+              {profiles.filter((p) => p.id !== me.id && p.active && ['hospital', 'admin', 'supervisor', 'updater'].includes(p.role)).map((p) => (
                 <button key={p.id} className="ghost" onClick={() => openThread(p)}>
                   {p.display_name} (@{p.username}) — {t(ROLE_AR[p.role])}
                 </button>
@@ -1041,7 +1322,7 @@ export default function Home() {
                   <button className="ghost" onClick={() => setDraft(t('السلام عليكم، هل يوجد سرير عناية مكثفة متاح الآن؟'))}>{t('قالب استفسار عن سرير')}</button>
                   <button className="ghost" onClick={() => setDraft(t('السلام عليكم، لدينا حالة تحتاج إحالة إلى عناية مكثفة، هل يمكن الاستقبال؟'))}>{t('قالب إحالة')}</button>
                 </div>
-                <textarea rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('اكتب رسالتك…')} />
+                <textarea rows={3} maxLength={2000} aria-label={t('اكتب رسالتك…')} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('اكتب رسالتك…')} />
                 <p><button onClick={send}>{t('إرسال')}</button></p>
               </>
             )}
@@ -1115,10 +1396,19 @@ export default function Home() {
               {profiles.map((p) => (
                 <p key={p.id}>{p.display_name} (@{p.username}) — {t(ROLE_AR[p.role] || p.role)}
                   {p.hospital_id && <> • {hospitalName(p.hospital_id)}</>}
-                  {p.personal_page_url && <> • <a href={p.personal_page_url}>{t('صفحته')}</a></>}
+                  {safeHttpUrl(p.personal_page_url) && <> • <a href={safeHttpUrl(p.personal_page_url)} target="_blank" rel="noreferrer">{t('صفحته')}</a></>}
                   {(me.role === 'admin' || p.role === 'hospital') && <> {' '}<button className="ghost" onClick={() => resetPassword(p)}>{t('إعادة تعيين كلمة المرور')}</button></>}
-                  {me.role === 'admin' && <> {' '}<button className="ghost" onClick={async () => {
-                    await supabase.from('profiles').update({ active: !p.active }).eq('id', p.id); load();
+                  {me.role === 'admin' && p.id !== me.id && <> {' '}<button className="ghost" onClick={async () => {
+                    if (p.active && !window.confirm(`${t('إيقاف')} @${p.username}؟ ${t('سيُحظر تسجيل دخوله وتُلغى جلساته فوراً.')}`)) return;
+                    const { data: { session } } = await supabase.auth.getSession();
+                    const r = await fetch('/api/admin/set-active', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
+                      body: JSON.stringify({ userId: p.id, active: !p.active }),
+                    });
+                    const j = await r.json().catch(() => ({}));
+                    setMsg(r.ok ? t(p.active ? 'أُوقف الحساب وأُلغيت جلساته' : 'فُعّل الحساب') : (j.error || t('تعذّر تغيير حالة الحساب')));
+                    load();
                   }}>{t(p.active ? 'إيقاف' : 'تفعيل')}</button></>}
                 </p>
               ))}
@@ -1172,9 +1462,70 @@ export default function Home() {
   );
 }
 
-function HospitalEditor({ h, me, onSave, t = (x) => x, open = false, priv = null }) {
+function DoctorsManager({ doctors, t, onSaveDoctor, onDeleteDoctor }) {
+  const blank = { id: null, name: '', name_en: '', specialty: '', title: '', clinic_hours: '', phone: '', active: true };
+  const [d, setD] = useState(blank);
+  return (
+    <fieldset>
+      <legend><b>👨‍⚕️ {t('الأطباء والتخصصات')}</b></legend>
+      <p className="muted">{t('أسماء الأطباء وتخصصاتهم تظهر للعامة ويمكن البحث بها؛ رقم هاتف الطبيب للعاملين فقط ولا يظهر للعامة.')}</p>
+      {doctors.length === 0 && <p className="muted">{t('لا أطباء مسجلون بعد.')}</p>}
+      {doctors.map((doc) => (
+        <div key={doc.id} className="row" style={{ justifyContent: 'space-between' }}>
+          <span><b>{doc.title ? `${t(doc.title)} ` : ''}{doc.name}</b>
+            {doc.specialty && <> — {t(doc.specialty)}</>}
+            {!doc.active && <span className="badge warn"> {t('غير نشط')}</span>}</span>
+          <span className="row">
+            <button type="button" className="ghost" onClick={() => setD({ ...blank, ...doc })}>{t('تعديل')}</button>
+            <button type="button" className="ghost" onClick={() => onDeleteDoctor(doc)}>{t('حذف')}</button>
+          </span>
+        </div>
+      ))}
+      <h4>{t(d.id ? 'تعديل طبيب' : 'إضافة طبيب')}</h4>
+      <div className="row">
+        <div style={{ flex: 2 }}><label>{t('اسم الطبيب')} *</label>
+          <input maxLength={120} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></div>
+        <div style={{ flex: 1 }}><label>{t('اللقب')}</label>
+          <select value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })}>
+            <option value="">{t('غير محدد')}</option>
+            {DOCTOR_TITLES.map((x) => <option key={x} value={x}>{t(x)}</option>)}
+          </select></div>
+        <div style={{ flex: 1 }}><label>{t('التخصص الطبي')}</label>
+          <select value={d.specialty} onChange={(e) => setD({ ...d, specialty: e.target.value })}>
+            <option value="">{t('اختر التخصص…')}</option>
+            {SPECIALTIES.map((sp) => <option key={sp} value={sp}>{t(sp)}</option>)}
+            {d.specialty && !SPECIALTIES.includes(d.specialty) && <option value={d.specialty}>{d.specialty}</option>}
+          </select></div>
+      </div>
+      <div className="row">
+        <div style={{ flex: 1 }}><label>{t('الاسم بالإنجليزية')}</label>
+          <input dir="ltr" value={d.name_en} onChange={(e) => setD({ ...d, name_en: e.target.value })} /></div>
+        <div style={{ flex: 1 }}><label>{t('مواعيد العيادة')}</label>
+          <input value={d.clinic_hours} onChange={(e) => setD({ ...d, clinic_hours: e.target.value })} /></div>
+        <div style={{ flex: 1 }}><label>{t('رقم الهاتف')}</label>
+          <input type="tel" dir="ltr" value={d.phone} onChange={(e) => setD({ ...d, phone: e.target.value })} /></div>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={d.active}
+            onChange={(e) => setD({ ...d, active: e.target.checked })} /> {t('نشط ويظهر للعامة')}
+        </label>
+      </div>
+      <p className="row">
+        <button type="button" disabled={!d.name.trim()}
+          onClick={() => { onSaveDoctor(d); setD(blank); }}>{t(d.id ? 'حفظ تعديل الطبيب' : 'إضافة الطبيب')}</button>
+        {d.id && <button type="button" className="ghost" onClick={() => setD(blank)}>{t('إلغاء التعديل')}</button>}
+      </p>
+    </fieldset>
+  );
+}
+
+function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, open = false, priv = null, doctors = [], onSaveDoctor = null, onDeleteDoctor = null }) {
   const [v, setV] = useState({
     icu_beds: h.icu_beds ?? '', intermediate_beds: h.intermediate_beds ?? '', cardiac_beds: h.cardiac_beds ?? '',
+    nicu_beds: h.nicu_beds ?? '', picu_beds: h.picu_beds ?? '', emergency_beds: h.emergency_beds ?? '',
+    has_dialysis: !!h.has_dialysis, dialysis_machines_total: h.dialysis_machines_total ?? '',
+    dialysis_machines_available: h.dialysis_machines_available ?? '',
+    dialysis_shifts: h.dialysis_shifts || '', dialysis_notes: h.dialysis_notes || '',
+    specialties: h.specialties || [], specialties_custom: '',
     phone: h.phone, phone_secondary: h.phone_secondary || '', whatsapp: h.whatsapp, email: h.email,
     emergency_phone: priv?.emergency_phone || '', emergency_contact_name: priv?.emergency_contact_name || '',
     facebook_page_url: h.facebook_page_url,
@@ -1187,6 +1538,14 @@ function HospitalEditor({ h, me, onSave, t = (x) => x, open = false, priv = null
   const num = (x) => (x === '' ? null : Number(x));
   const contactsEditable = ['admin', 'supervisor', 'hospital'].includes(me.role);
   const [locMsg, setLocMsg] = useState('');
+  useEffect(() => {
+    if (priv?.emergency_phone) {
+      setV((cur) => (cur.emergency_phone ? cur : {
+        ...cur, emergency_phone: priv.emergency_phone,
+        emergency_contact_name: cur.emergency_contact_name || priv.emergency_contact_name || '',
+      }));
+    }
+  }, [priv?.emergency_phone, priv?.emergency_contact_name]);
   const useMyLocation = () => {
     if (!navigator.geolocation) return setLocMsg(t('جهازك لا يدعم تحديد الموقع؛ الصق رابط قوقل أو أدخل الإحداثيات يدوياً.'));
     setLocMsg(t('جارٍ تحديد موقعك… اسمح للمتصفح بالوصول للموقع.'));
@@ -1206,18 +1565,56 @@ function HospitalEditor({ h, me, onSave, t = (x) => x, open = false, priv = null
     setLocMsg(c ? t('استُخرجت الإحداثيات من رابط قوقل ✅') : t('إن كان رابطاً مختصراً افتحه في قوقل وانسخ الرابط الكامل من شريط العنوان.'));
   };
   const save = () => {
+    const fail = (m) => { setLocMsg(m); };
+    for (const [k, label] of UNITS) {
+      if (v[k] !== '' && (!Number.isInteger(Number(v[k])) || Number(v[k]) < 0 || Number(v[k]) > 10000)) {
+        return fail(`${t(label)}: ${t('عدد صحيح بين 0 و 10000')}`);
+      }
+    }
+    if (v.has_dialysis) {
+      const tot = num(v.dialysis_machines_total); const av = num(v.dialysis_machines_available);
+      if ((tot !== null && (tot < 0 || tot > 10000)) || (av !== null && (av < 0 || av > 10000))) return fail(t('أعداد ماكينات الغسيل غير صالحة'));
+      if (tot !== null && av !== null && av > tot) return fail(t('الماكينات الخالية لا تتجاوز إجمالي الماكينات'));
+    }
+    const latEmpty = v.latitude === ''; const lngEmpty = v.longitude === '';
+    if (latEmpty !== lngEmpty) return fail(t('أدخل خط العرض وخط الطول معاً أو اتركهما فارغين'));
+    if (!latEmpty && (Math.abs(Number(v.latitude)) > 90 || Math.abs(Number(v.longitude)) > 180
+        || !Number.isFinite(Number(v.latitude)) || !Number.isFinite(Number(v.longitude)))) {
+      return fail(t('إحداثيات غير صالحة (العرض -90..90، الطول -180..180)'));
+    }
+    if (contactsEditable) {
+      if (v.phone && !isValidPhone(v.phone)) return fail(t('رقم التواصل الرئيسي غير صالح'));
+      if (v.phone_secondary && !isValidPhone(v.phone_secondary)) return fail(t('رقم التواصل الثاني غير صالح'));
+      if (v.whatsapp && !isValidPhone(v.whatsapp)) return fail(t('رقم واتساب غير صالح'));
+      if (v.emergency_phone && !isValidPhone(v.emergency_phone)) return fail(t('رقم طوارئ المشرفين غير صالح'));
+      if (v.email && !isValidEmail(v.email)) return fail(t('البريد الإلكتروني غير صالح'));
+      for (const [val, label] of [[v.facebook_page_url, 'صفحة فيسبوك'], [v.website_url, 'الموقع الإلكتروني'], [v.location_url, 'رابط موقعك من خرائط قوقل (الصقه هنا)']]) {
+        if (val && !normalizeHttpUrl(val)) return fail(`${t(label)}: ${t('رابط غير صالح — يجب أن يبدأ بـ https://')}`);
+      }
+    }
     if (me.role === 'hospital') {
       const missing = [];
-      if (!v.phone.trim()) missing.push(t('رقم تواصل'));
-      if (!/@/.test(v.email)) missing.push(t('بريد إلكتروني'));
-      if (!v.emergency_phone.trim()) missing.push(t('رقم طوارئ خاص بالمشرفين'));
+      if (!isValidPhone(v.phone)) missing.push(t('رقم تواصل'));
+      if (!isValidEmail(v.email)) missing.push(t('بريد إلكتروني'));
+      if (!isValidPhone(v.emergency_phone)) missing.push(t('رقم طوارئ خاص بالمشرفين'));
       if (!((v.latitude !== '' && v.longitude !== '') || v.location_url.trim())) missing.push(t('الموقع على الخريطة'));
       if (missing.length) { setLocMsg(`${t('بيانات إلزامية ناقصة — أكملها الآن')}: ${missing.join('، ')}`); return; }
     }
     onSave({
         icu_beds: num(v.icu_beds), intermediate_beds: num(v.intermediate_beds),
         cardiac_beds: num(v.cardiac_beds), has_cardiac: v.cardiac_beds !== '',
-        confirmed: true, facility_type: v.facility_type,
+        nicu_beds: num(v.nicu_beds), picu_beds: num(v.picu_beds), emergency_beds: num(v.emergency_beds),
+        has_dialysis: v.has_dialysis,
+        dialysis_machines_total: v.has_dialysis ? num(v.dialysis_machines_total) : null,
+        dialysis_machines_available: v.has_dialysis ? num(v.dialysis_machines_available) : null,
+        dialysis_shifts: v.has_dialysis ? v.dialysis_shifts : '',
+        dialysis_notes: v.has_dialysis ? v.dialysis_notes : '',
+        specialties: [...new Set([...v.specialties,
+          ...v.specialties_custom.split(',').map((x) => x.trim()).filter(Boolean)])],
+        // التأكيد فقط إن تغيّرت الأعداد فعلاً؛ حفظ بيانات أخرى لا يؤكّدها
+        ...(UNITS.some(([k]) => num(v[k]) !== (h[k] ?? null))
+          ? { confirmed: UNITS.some(([k]) => v[k] !== '') } : {}),
+        facility_type: v.facility_type,
         services: v.services.split(',').map((x) => x.trim()).filter(Boolean),
         address: v.address, opening_hours: v.opening_hours, description: v.description,
         name_en: v.name_en, ownership: v.ownership, operational_status: v.operational_status,
@@ -1225,22 +1622,81 @@ function HospitalEditor({ h, me, onSave, t = (x) => x, open = false, priv = null
         longitude: v.longitude === '' ? null : Number(v.longitude),
         location_verified: v.latitude !== '' && v.longitude !== '',
         ...(['admin', 'supervisor'].includes(me.role) ? { country: v.country } : {}),
+        ...(!contactsEditable && v.location_url ? { location_url: normalizeHttpUrl(v.location_url) } : {}),
         ...(contactsEditable ? {
-          phone: v.phone, phone_secondary: v.phone_secondary, whatsapp: v.whatsapp, email: v.email,
-          emergency_phone: v.emergency_phone, emergency_contact_name: v.emergency_contact_name,
-          facebook_page_url: v.facebook_page_url, website_url: v.website_url,
-          location_url: v.location_url, contact_name: v.contact_name,
+          phone: v.phone.trim(), phone_secondary: v.phone_secondary.trim(), whatsapp: v.whatsapp.trim(), email: v.email.trim(),
+          emergency_phone: v.emergency_phone.trim(), emergency_contact_name: v.emergency_contact_name.trim(),
+          facebook_page_url: normalizeHttpUrl(v.facebook_page_url), website_url: normalizeHttpUrl(v.website_url),
+          location_url: normalizeHttpUrl(v.location_url), contact_name: v.contact_name.trim(),
         } : {}),
       });
   };
   return (
     <details style={{ marginTop: 10 }} open={open}>
       <summary>{t('تحديث الأسرّة والخدمات')}{contactsEditable ? t(' ووسائل التواصل') : ''}</summary>
-      <div className="row">
-        <div style={{ flex: 1 }}><label>{t('مكثفة')}</label><input type="number" min="0" value={v.icu_beds} onChange={(e) => setV({ ...v, icu_beds: e.target.value })} /></div>
-        <div style={{ flex: 1 }}><label>{t('وسيطة')}</label><input type="number" min="0" value={v.intermediate_beds} onChange={(e) => setV({ ...v, intermediate_beds: e.target.value })} /></div>
-        <div style={{ flex: 1 }}><label>{t('قلبية')}</label><input type="number" min="0" value={v.cardiac_beds} onChange={(e) => setV({ ...v, cardiac_beds: e.target.value })} /></div>
-      </div>
+      <fieldset>
+        <legend><b>{t('الأسرّة الخالية بالوحدات القياسية')}</b></legend>
+        <p className="muted">{t('اترك الخانة فارغة إن لم تتوفر الوحدة أو لا بيانات. حدّث العدد فور تغيّره.')}</p>
+        <div className="row">
+          {UNITS.map(([k, label]) => (
+            <div key={k} style={{ flex: '1 1 150px' }}>
+              <label>{t(label)}</label>
+              <input type="number" min="0" max="10000" step="1" inputMode="numeric" value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} />
+            </div>
+          ))}
+        </div>
+      </fieldset>
+      {onConfirmBeds && (
+        <div className="card" style={{ margin: '8px 0' }}>
+          <p className="muted">{t('حفظ التعديلات وحده لا يؤكّد أعداد الأسرّة ولا يجدّد وقتها. إن راجعت الأعداد الآن وهي صحيحة كما هي، أكّدها صراحة:')}</p>
+          <button type="button" className="ghost"
+            disabled={!hasData(h) || UNITS.some(([k]) => (v[k] === '' ? null : Number(v[k])) !== (h[k] ?? null))}
+            onClick={onConfirmBeds}>{t('أكّدت الأعداد الآن دون تغيير')}</button>
+          {UNITS.some(([k]) => (v[k] === '' ? null : Number(v[k])) !== (h[k] ?? null)) && (
+            <span className="muted"> {t('غيّرت الأعداد — احفظ التعديلات أولاً، وسيُختم وقتها عند الحفظ.')}</span>
+          )}
+        </div>
+      )}
+      <fieldset>
+        <legend><b>🩸 {t('الغسيل الكلوي (Dialysis)')}</b></legend>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={v.has_dialysis}
+            onChange={(e) => setV({ ...v, has_dialysis: e.target.checked })} />
+          {t('توجد خدمة غسيل كلوي في المؤسسة')}
+        </label>
+        {v.has_dialysis && (
+          <>
+            <div className="row">
+              <div style={{ flex: 1 }}><label>{t('إجمالي ماكينات الغسيل')}</label>
+                <input type="number" min="0" max="10000" step="1" inputMode="numeric" value={v.dialysis_machines_total} onChange={(e) => setV({ ...v, dialysis_machines_total: e.target.value })} /></div>
+              <div style={{ flex: 1 }}><label>{t('ماكينات خالية الآن')}</label>
+                <input type="number" min="0" max="10000" step="1" inputMode="numeric" value={v.dialysis_machines_available} onChange={(e) => setV({ ...v, dialysis_machines_available: e.target.value })} /></div>
+            </div>
+            <label>{t('الورديات (Shifts) وأوقاتها')}</label>
+            <input value={v.dialysis_shifts} onChange={(e) => setV({ ...v, dialysis_shifts: e.target.value })}
+              placeholder={t('مثال: 3 ورديات — 7ص، 12ظ، 5م')} />
+            <label>{t('ملاحظات الغسيل الكلوي')}</label>
+            <input value={v.dialysis_notes} onChange={(e) => setV({ ...v, dialysis_notes: e.target.value })} />
+            <p className="muted">{t('آخر تحديث للغسيل الكلوي')}: {h.dialysis_updated_at ? rel(h.dialysis_updated_at) : t('لا بيانات')} — {t('يُختم الوقت عند تغيّر أعداد الماكينات فقط، لا عند تعديل الورديات أو الملاحظات.')}</p>
+          </>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend><b>{t('التخصصات الطبية')}</b></legend>
+        <div className="row">
+          {SPECIALTIES.map((sp) => (
+            <label key={sp} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0, fontWeight: 500 }}>
+              <input type="checkbox" style={{ width: 'auto' }} checked={v.specialties.includes(sp)}
+                onChange={(e) => setV({ ...v, specialties: e.target.checked
+                  ? [...v.specialties, sp] : v.specialties.filter((x) => x !== sp) })} />
+              {t(sp)}
+            </label>
+          ))}
+        </div>
+        <label>{t('تخصصات إضافية (افصل بفاصلة)')}</label>
+        <input value={v.specialties_custom} onChange={(e) => setV({ ...v, specialties_custom: e.target.value })} />
+      </fieldset>
+      {onSaveDoctor && <DoctorsManager doctors={doctors} t={t} onSaveDoctor={onSaveDoctor} onDeleteDoctor={onDeleteDoctor} />}
       <div className="row">
         <div style={{ flex: 1 }}><label>{t('نوع المنشأة')}</label>
           <select value={v.facility_type} onChange={(e) => setV({ ...v, facility_type: e.target.value })}>
@@ -1304,19 +1760,19 @@ function HospitalEditor({ h, me, onSave, t = (x) => x, open = false, priv = null
       </div>
       {contactsEditable && (
         <>
-          <label>{t('رقم التواصل الرئيسي (إلزامي) *')}</label><input required={me.role === 'hospital'} dir="ltr" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
-          <label>{t('رقم تواصل ثانٍ')}</label><input dir="ltr" value={v.phone_secondary} onChange={(e) => setV({ ...v, phone_secondary: e.target.value })} />
-          <label>{t('واتساب')}</label><input dir="ltr" value={v.whatsapp} onChange={(e) => setV({ ...v, whatsapp: e.target.value })} />
+          <label>{t('رقم التواصل الرئيسي (إلزامي) *')}</label><input required={me.role === 'hospital'} type="tel" autoComplete="tel" dir="ltr" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} />
+          <label>{t('رقم تواصل ثانٍ')}</label><input type="tel" dir="ltr" value={v.phone_secondary} onChange={(e) => setV({ ...v, phone_secondary: e.target.value })} />
+          <label>{t('واتساب')}</label><input type="tel" dir="ltr" value={v.whatsapp} onChange={(e) => setV({ ...v, whatsapp: e.target.value })} />
           <label>{t('البريد الإلكتروني (إلزامي) *')}</label><input required={me.role === 'hospital'} type="email" dir="ltr" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} />
           <label>{t('🚨 رقم خاص للطوارئ للمشرفين فقط (إلزامي، لا يظهر للعامة) *')}</label>
-          <input required={me.role === 'hospital'} dir="ltr" value={v.emergency_phone} onChange={(e) => setV({ ...v, emergency_phone: e.target.value })} />
+          <input required={me.role === 'hospital'} type="tel" dir="ltr" value={v.emergency_phone} onChange={(e) => setV({ ...v, emergency_phone: e.target.value })} />
           <label>{t('اسم مسؤول الطوارئ (للمشرفين)')}</label><input value={v.emergency_contact_name} onChange={(e) => setV({ ...v, emergency_contact_name: e.target.value })} />
           <label>{t('صفحة فيسبوك')}</label><input value={v.facebook_page_url} onChange={(e) => setV({ ...v, facebook_page_url: e.target.value })} />
           <label>{t('الموقع الإلكتروني')}</label><input value={v.website_url} onChange={(e) => setV({ ...v, website_url: e.target.value })} />
           <label>{t('مسؤول الطوارئ/الإحالة')}</label><input value={v.contact_name} onChange={(e) => setV({ ...v, contact_name: e.target.value })} />
         </>
       )}
-      <p><button type="button" onClick={save}>{t('حفظ وتأكيد الآن')}</button></p>
+      <p><button type="button" onClick={save}>{t('حفظ التعديلات')}</button></p>
     </details>
   );
 }

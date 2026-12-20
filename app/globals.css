@@ -109,3 +109,22 @@ header.appbar{position:sticky;top:0;z-index:30;padding:10px 12px;box-shadow:0 2p
 main{padding-bottom:92px}
 #create-user{scroll-margin-top:96px}
 @media (max-width:560px){.brand p{display:none}.login-cta{padding:10px 12px}.lang-pick select{max-width:104px}}
+
+/* Standard units, dialysis, specialties, doctors */
+.icu-headline{background:var(--ok-bg);color:var(--ok-ink);border-radius:10px;padding:8px 12px;font-size:16px}
+.beds small{display:block;font-size:11px;color:var(--muted);max-width:110px;line-height:1.35}
+.dialysis-box{display:flex;flex-direction:column;gap:2px;background:#eef6fb;border:1px solid #bcd9ea;
+  border-radius:10px;padding:10px 12px;margin:10px 0}
+fieldset{border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:14px 0}
+legend{padding:0 8px;color:var(--brand-dark)}
+
+/* Freshness / stale-data indicators + toolbar */
+.badge.fresh-fresh{background:var(--ok-bg);color:var(--ok-ink)}
+.badge.fresh-aging{background:#e6f4ee;color:var(--brand-dark)}
+.badge.fresh-stale{background:var(--warn-bg);color:var(--warn-ink)}
+.badge.fresh-very-stale,.badge.fresh-unknown,.badge.stale{background:#fbe3e1;color:#8c1d18}
+.icu-headline.stale{background:var(--warn-bg);color:var(--warn-ink)}
+.toolbar{justify-content:space-between;margin:8px 0}
+.toolbar .ghost{min-height:40px;padding:6px 14px}
+input[type="search"]{-webkit-appearance:none;appearance:none}
+@media print{.taskbar,header.appbar,.drawer,.drawer-backdrop,button{display:none!important}main{padding-bottom:0}.card{break-inside:avoid;box-shadow:none}}
