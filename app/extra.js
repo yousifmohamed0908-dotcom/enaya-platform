@@ -18,7 +18,7 @@ export default function ExtraFeatures({me,tab,setTab,lang,hospitals}){
  const [fb,setFb]=useState({name:'',type:'individual',rating:5,suggestion:''});
  const [fbMsg,setFbMsg]=useState('');
  const [rep,setRep]=useState(null);
- const [repMsg,setRepMsg]=useState('');
+ const [repMsg,setRepMsg]=useState('');const [repDetail,setRepDetail]=useState(null);
  const lastRef=useRef(0);
  const isAdmin=me?.role==='admin';
  const isInst=['hospital','supervisor','updater'].includes(me?.role);
@@ -79,19 +79,17 @@ export default function ExtraFeatures({me,tab,setTab,lang,hospitals}){
    <textarea style={inp} rows={4} placeholder="اكتب اقتراحك أو ملاحظتك…" value={fb.suggestion} onChange={e=>setFb({...fb,suggestion:e.target.value})} />
    <button style={btn} onClick={submitFb}>إرسال التقييم والاقتراح</button>{fbMsg&&<p>{fbMsg}</p>}
   </section>)}
-  {view==='reports'&&isAdmin&&(<section style={box}><h3>📊 تقارير الأدمن</h3>{repMsg&&<p>{repMsg}</p>}<button style={btn2} onClick={loadReports}>🔄 تحديث التقارير</button>
-   {rep&&(<div style={{lineHeight:1.9}}>
-    <p><b>المنشآت حسب الدولة:</b> {fmt(countBy(rep.hs,'country'))} · <b>محدّثة خلال ساعتين:</b> {rep.hs.filter(h=>ageH(h)<=2).length} · <b>قديمة أكثر من ساعتين:</b> {rep.hs.filter(h=>ageH(h)>2).length}</p>
+  {view==='reports'&&isAdmin&&(<section style={box} className="admin-reports" aria-label="تقارير الإدارة"><h3>🔔 تقارير الأدمن</h3><p className="report-hint">اختر بطاقة إشعار لفتح محتواها في درج جانبي — لا تُعرض التقارير كصفحة طويلة.</p>{repMsg&&<p>{repMsg}</p>}<button style={btn2} onClick={loadReports}>🔄 تحديث التقارير</button>
+   {rep&&(<div className="report-notifications" aria-label="إشعارات التقارير"><button type="button" className="report-card" onClick={()=>setRepDetail('summary')} aria-haspopup="dialog"><span className="report-card-icon" aria-hidden="true">📊</span><span className="report-card-body"><strong>ملخص المنشآت والمستخدمين</strong><small>{rep.hs.length} منشأة · {rep.ps.length} مستخدم · {rep.rf.length} إحالة</small></span><span className="report-card-open" aria-hidden="true">فتح ‹</span></button><button type="button" className="report-card" onClick={()=>setRepDetail('ranking')} aria-haspopup="dialog"><span className="report-card-icon" aria-hidden="true">🏆</span><span className="report-card-body"><strong>التقييم الشهري — الأكثر التزاماً</strong><small>{ranking.length} منشأة في الترتيب{ranking[0]?' · الأول: '+ranking[0].name:''}</small></span><span className="report-card-open" aria-hidden="true">فتح ‹</span></button><button type="button" className="report-card" onClick={()=>setRepDetail('feedback')} aria-haspopup="dialog"><span className="report-card-icon" aria-hidden="true">⭐</span><span className="report-card-body"><strong>تقييمات واقتراحات المشاهدين</strong><small>{rep.fd.length} تقييم / اقتراح</small></span><span className="report-card-open" aria-hidden="true">فتح ‹</span></button><button type="button" className="report-card" onClick={()=>setRepDetail('audit')} aria-haspopup="dialog"><span className="report-card-icon" aria-hidden="true">🧾</span><span className="report-card-body"><strong>سجل الدخول وتغييرات البيانات</strong><small>{rep.au.length} حدث مسجل</small></span><span className="report-card-open" aria-hidden="true">فتح ‹</span></button></div>)}{rep&&repDetail&&(<><button type="button" className="report-drawer-backdrop" aria-label="إغلاق تفاصيل التقرير" onClick={()=>setRepDetail(null)} /><div role="dialog" aria-modal="true" aria-label="تفاصيل التقرير" className="report-drawer" onKeyDown={e=>{if(e.key==='Escape')setRepDetail(null)}}><div className="report-drawer-head"><h4>{repDetail==='summary'?'📊 ملخص المنشآت والمستخدمين':repDetail==='ranking'?'🏆 التقييم الشهري — الأكثر التزاماً':repDetail==='feedback'?'⭐ تقييمات واقتراحات المشاهدين':'🧾 سجل الدخول وتغييرات البيانات'}</h4><button type="button" autoFocus className="report-drawer-close" onClick={()=>setRepDetail(null)} aria-label="إغلاق تفاصيل التقرير">✕</button></div><div style={{lineHeight:1.9}}>
+    {repDetail==='summary'&&(<div><p><b>المنشآت حسب الدولة:</b> {fmt(countBy(rep.hs,'country'))} · <b>محدّثة خلال ساعتين:</b> {rep.hs.filter(h=>ageH(h)<=2).length} · <b>قديمة أكثر من ساعتين:</b> {rep.hs.filter(h=>ageH(h)>2).length}</p>
     <p><b>المستخدمون حسب الدور:</b> {fmt(countBy(rep.ps,'role'))}</p>
     <p><b>العروض:</b> {fmt(countBy(rep.of,'status'))} · <b>الإحالات:</b> {fmt(countBy(rep.rf,'status'))} · <b>المهام:</b> {fmt(countBy(rep.tk,'status'))}</p>
     <p><b>البحث:</b> لا توجد بيانات بحث مخزنة حالياً في قاعدة البيانات.</p>
-    <h4>🏆 التقييم الشهري — الأكثر التزاماً</h4><p style={{color:'#64748b'}}>النقاط: حداثة التحديث 30 + اكتمال البيانات 30 + تحديثات الشهر 25 + الاستجابة للإحالات 15.</p>
+    </div>)}{repDetail==='ranking'&&(<div><h4>🏆 التقييم الشهري — الأكثر التزاماً</h4><p style={{color:'#64748b'}}>النقاط: حداثة التحديث 30 + اكتمال البيانات 30 + تحديثات الشهر 25 + الاستجابة للإحالات 15.</p>
     {ranking.map((h,i)=>(<div key={h.id} style={{borderTop:'1px solid #e2e8f0',padding:'8px 0'}}><b>{i+1}. {h.name}</b> ({h.country||'-'}) — {h.score}/100 · اكتمال {h.completeness}% · تحديثات الشهر {h.updates} · إحالات {h.responded}/{h.refs} <button style={btn2} onClick={()=>certificate(h,i)}>🏆 شهادة قابلة للطباعة</button> <button style={btn2} onClick={()=>shareCert(h,i)}>مشاركة</button></div>))}
-    <h4>⭐ تقييمات واقتراحات المشاهدين</h4>
+    </div>)}{repDetail==='feedback'&&(<div><h4>⭐ تقييمات واقتراحات المشاهدين</h4>
     {rep.fd.length?rep.fd.map(f=>(<div key={f.id} style={{borderTop:'1px solid #e2e8f0',padding:'8px 0'}}><b>{f.author_name||'زائر'}</b> ({f.author_type==='institution'?'مؤسسة':'فرد'}) — {'⭐'.repeat(f.rating||0)} [{f.status}]<div>{f.suggestion}</div><button style={btn2} onClick={async()=>{await supabase.from('platform_feedback').update({status:'approved'}).eq('id',f.id);loadReports()}}>اعتماد</button> <button style={btn2} onClick={async()=>{await supabase.from('platform_feedback').update({status:'hidden'}).eq('id',f.id);loadReports()}}>إخفاء</button></div>)):<p>لا تقييمات بعد.</p>}
-    <h4>🧾 سجل الدخول وتغييرات البيانات</h4>
+    </div>)}{repDetail==='audit'&&(<div><h4>🧾 سجل الدخول وتغييرات البيانات</h4>
     {rep.au.slice(0,50).map(a=>(<div key={a.id} style={{borderTop:'1px solid #e2e8f0',padding:'6px 0',fontSize:14}}>{new Date(a.created_at).toLocaleString('ar-EG')} — <b>{a.action}</b> {a.details?.actor_name||''} {a.details?.role?'('+a.details.role+')':''} {a.details?.hospital_name||a.entity||''} {a.details?.changed_fields?'— غيّر: '+a.details.changed_fields:''}</div>))}
-   </div>)}
-  </section>)}
- </div>);
+   </div>)}</div></div></>)}</section>)}</div>);
 }
