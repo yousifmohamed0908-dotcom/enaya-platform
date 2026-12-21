@@ -65,7 +65,7 @@ export default function ExtraFeatures({me,tab,setTab,lang,hospitals}){
    <p dir="ltr" style={{color:'#475569',lineHeight:1.7}}>Welcome to SUDANESE CARE, the medical connection platform for intensive-care beds and health services. Institutions: update your data every two hours so the right information reaches those who need it. Individuals: search for an available bed or service, and call the institution before travelling to confirm. Together, we save time and lives.</p>
   </section>)}
   {refAlert&&(<div style={{...box,background:'#fff1f2',border:'2px solid #e11d48',color:'#881337'}}><b>🔴 إحالة جديدة واردة إلى مؤسستك</b><div>{refAlert.body||refAlert.title}</div><button style={{...btn,background:'#e11d48',marginTop:8}} onClick={()=>{setTab&&setTab('referrals');setRefAlert(null)}}>فتح الإحالات الآن</button></div>)}
-  {stale&&(<div style={{...box,background:'#fffbeb',border:'2px solid #f59e0b'}}><b>⏰ تذكير تحديث:</b> مرّت أكثر من ساعتين على آخر تحديث لبيانات {myHosp.name}. حدّث الأسرّة وغسيل الكلى الآن. <button style={btn} onClick={()=>setTab&&setTab('mine')}>تحديث بياناتي</button></div>)}
+  {stale&&(<div style={{...box,background:'#fffbeb',border:'2px solid #f59e0b'}}><b>⏰ تذكير تحديث:</b> مرّت أكثر من ساعتين على آخر تحديث لبيانات {myHosp.name}. حدّث الأسرّة وغسيل الكلى الآن. <button style={btn} onClick={()=>setTab&&setTab('institution')}>تحديث بياناتي</button></div>)}
   <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
    <button style={btn2} onClick={()=>setView(view==='feedback'?'':'feedback')}>⭐ قيّم المنصة واقترح</button>
    {(isInst||isAdmin)&&<button style={sound?btn:btn2} onClick={toggleSound}>{sound?'🔔 صوت الإحالات مفعّل':'🔕 تفعيل صوت وتنبيه الإحالات'}</button>}
