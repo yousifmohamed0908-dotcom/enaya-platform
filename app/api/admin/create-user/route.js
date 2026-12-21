@@ -5,7 +5,7 @@ import { strongPassword, normalizeHttpUrl } from '../../../../lib/validate';
 // إنشاء حسابات المؤسسات والمشرفين والمحدِّثين والمشاهدين.
 // المدير ينشئ كل الأدوار؛ المشرف ينشئ حسابات المؤسسات فقط.
 // يستخدم مفتاح الخادم SUPABASE_SERVICE_ROLE_KEY ولا يصل إلى المتصفح أبداً.
-const ROLES = ['admin', 'supervisor', 'updater', 'hospital', 'viewer'];
+const ROLES = ['admin', 'supervisor', 'updater', 'hospital', 'viewer', 'pharmacy'];
 const RESERVED = ['admin', 'administrator', 'root', 'support', 'system', 'sudanese.care', 'enaya'];
 
 export async function POST(req) {
@@ -25,7 +25,7 @@ export async function POST(req) {
   if (me.role === 'supervisor' && role !== 'hospital') {
     return NextResponse.json({ error: 'المشرف ينشئ حسابات المؤسسات فقط' }, { status: 403 });
   }
-  if (!/^[a-z0-9._]{4,30}$/.test(username) || RESERVED.includes(username)) {
+  const normUser = username.replace(/[^a-z0-9]/g, '').replace(/yousef|youssef|yusuf/g, 'yousif').replace(/mohammed|muhammad|mohamad/g, 'mohamed');   const normDisplay = displayName.toLowerCase().replace(/يوسف/g, 'yousif').replace(/محمد/g, 'mohamed').replace(/[^a-z0-9]/g, '').replace(/yousef|youssef|yusuf/g, 'yousif').replace(/mohammed|muhammad|mohamad/g, 'mohamed');   if (!/^[a-z][a-z0-9._-]{2,29}$/.test(username) || username.includes('..') || /[._-]$/.test(username) || RESERVED.includes(username) || normUser.startsWith('yousif') || normDisplay === 'yousif' || normDisplay.includes('yousifmohamed')) {
     return NextResponse.json({ error: 'اسم مستخدم غير صالح أو محجوز' }, { status: 400 });
   }
   if (!strongPassword(b.password, username)) {
@@ -45,7 +45,7 @@ export async function POST(req) {
   });
   if (error) { console.error('create-user auth failed:', error.message); return NextResponse.json({ error: 'تعذّر إنشاء الحساب — تحقق من اسم المستخدم وحاول مجدداً' }, { status: 400 }); }
 
-  const { error: pErr } = await admin.from('profiles').insert({
+  const { error: pErr } = await admin.from('profiles').upsert({
     id: created.user.id,
     username,
     display_name: displayName,
