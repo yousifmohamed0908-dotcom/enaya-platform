@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 
 const FIELDS = [
-  ['name', 'اسم المنشأة *', 'text', 'مثال: مستشفى / مركز / صيدلية ...'],
+  ['name', 'اسم المنشأة * (اكتب للبحث، والاقتراحات اختيارية)', 'text', 'اكتب اسم المستشفى/المنشأة بنفسك...'],
   ['country', 'الدولة *', 'text', 'السودان'],
   ['city', 'المدينة *', 'text', ''],
   ['state', 'الولاية / المحافظة *', 'text', ''],
@@ -22,7 +22,7 @@ export default function RegisterInstitution() {
   const [f, setF] = useState({ type: 'hospital' });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(false);const [suggestions,setSuggestions]=useState([]);useEffect(()=>{const q=String(f.name||'').trim();if(q.length<2){setSuggestions([]);return;}const id=setTimeout(()=>{fetch('/api/institution-search?q='+encodeURIComponent(q)).then(r=>r.json()).then(j=>setSuggestions((j.suggestions||[]).filter(s=>s.name!==q))).catch(()=>setSuggestions([]));},300);return ()=>clearTimeout(id);},[f.name]);
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('type');
     if (['hospital', 'dispensary', 'health_center', 'pharmacy'].includes(t)) setF((s) => ({ ...s, type: t }));
@@ -55,7 +55,7 @@ export default function RegisterInstitution() {
               <option value="pharmacy">💊 صيدلية</option>
             </select>
           </label>
-          {FIELDS.map(([k, label, type, ph]) => (
+          {suggestions.length>0&&<div><p>اقتراحات مطابقة لما كتبته (اختيارية — يمكنك متابعة الكتابة بحرية):</p><ul className="suggest-list">{suggestions.map((s,i)=><li key={i}><button type="button" onClick={()=>{setF(prev=>({...prev,name:s.name,city:s.city||prev.city,state:s.state||prev.state,type:['hospital','dispensary','health_center','pharmacy'].includes(s.type)?s.type:prev.type}));setSuggestions([]);}}>{s.name}{s.city?' — '+s.city:''}{s.state?'، '+s.state:''}</button></li>)}</ul></div>}{FIELDS.map(([k, label, type, ph]) => (
             <label key={k}>{label}
               {type === 'textarea'
                 ? <textarea required rows={3} placeholder={ph} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
