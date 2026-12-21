@@ -62,7 +62,7 @@ export default function RegisterInstitution() {
                 : <input required type={type} placeholder={ph} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}
             </label>
           ))}
-          <button type="submit" disabled={busy || missing.length > 0}>{busy ? 'جارٍ الإرسال…' : missing.length ? 'أكمل جميع الحقول الإلزامية (' + missing.length + ' ناقص)' : 'إرسال طلب التسجيل لموافقة الإدارة'}</button>
+          <button type="submit" disabled={busy}>{busy ? 'جارٍ الإرسال…' : missing.length ? 'أكمل جميع الحقول الإلزامية (' + missing.length + ' ناقص)' : 'إرسال طلب التسجيل لموافقة الإدارة'}</button>
         </form>
       )}
     </main>
