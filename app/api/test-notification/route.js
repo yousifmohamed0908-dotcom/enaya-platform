@@ -7,7 +7,7 @@ export async function GET(req){
  const url=new URL(req.url);
  if(url.searchParams.get('token')!==TOKEN)return NextResponse.json({ok:false,error:'forbidden'},{status:403});
  const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
- const {data:admins,error}=await db.from('profiles').select('id,username,role').in('role',['admin','owner']).eq('active',true);
+ const {data:admins,error}=await db.from('profiles').select('id,username,role').in('role',['admin']).eq('active',true);
  if(error)return NextResponse.json({ok:false,error:error.message},{status:500});
  const title='🔴🚑 إشعار تجريبي — تحويل عاجل (تجريبي)';
  const body='تجريبي: هذا إشعار اختبار من منصة SUDANESE CARE للتأكد من وصول إشعارات التحويل الحمراء إلى الإدارة. لا توجد حالة حقيقية.';
