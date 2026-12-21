@@ -693,7 +693,7 @@ export default function Home() {
       ['messages', t('مراسلة المستشفيات'), '💬'],
     ] : []),
     ['login', me ? `${t('حسابي')}: ${me.display_name}` : t('تسجيل الدخول'), me ? '👤' : '🔐'],
-    ...(isManager ? [['admin', t('إدارة الحسابات والسجل'), '🛠️']] : []),
+    ...(isManager ? [['admin', t('إدارة الحسابات والسجل'), '🛠️'], ['registrations', t('طلبات تسجيل المنشآت'), '📝'], ['reports', t('تقارير الأدمن'), '🔔']] : []),
   ];
   // شريط مهام سفلي ثابت للاختصارات الأساسية
   const taskbar = [
@@ -761,7 +761,7 @@ export default function Home() {
               <span aria-hidden="true">{icon}</span> {label}
               {!!count && <span className="count-badge" aria-label={`${count}`}>{count}</span>}
             </button>
-          ))}<a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a></nav></aside>
+          ))}<a href="/health-centers" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🩺</span><span>{t('المراكز الصحية')}</span></a><a href="/register-institution" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🏥</span><span>{t('تسجيل منشأة')}</span></a><a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a></nav></aside>
       <main id="main" className={isManager ? 'admin-main' : undefined}>
         <div className="card alert">
           {t('⚠️ تنبيه: اتصل بالمستشفى قبل التحرك، فعدد الأسرّة يتغير بسرعة. انتبه لحالة التأكيد ووقت آخر تحديث.')}
