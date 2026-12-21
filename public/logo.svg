@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" role="img" aria-label="SUDANESE CARE logo">
+  <title>SUDANESE CARE</title>
+  <defs><clipPath id="r"><rect x="8" y="18" width="164" height="164" rx="36"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect x="8" y="18" width="164" height="55" fill="#d21034"/>
+    <rect x="8" y="73" width="164" height="55" fill="#ffffff"/>
+    <rect x="8" y="128" width="164" height="54" fill="#111111"/>
+    <polygon points="8,18 86,100 8,182" fill="#007229"/>
+  </g>
+  <rect x="8" y="18" width="164" height="164" rx="36" fill="none" stroke="#063f31" stroke-width="6"/>
+  <g fill="#ffffff" stroke="#063f31" stroke-width="5">
+    <rect x="104" y="58" width="30" height="84" rx="7"/>
+    <rect x="77" y="85" width="84" height="30" rx="7"/>
+  </g>
+  <text x="192" y="92" font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="800" fill="#063f31" letter-spacing="1">SUDANESE</text>
+  <text x="192" y="150" font-family="Arial, Helvetica, sans-serif" font-size="54" font-weight="800" fill="#d21034" letter-spacing="8">CARE</text>
+  <rect x="194" y="164" width="300" height="7" rx="3.5" fill="#007229"/>
+</svg>
