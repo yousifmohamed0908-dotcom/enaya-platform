@@ -712,7 +712,7 @@ export default function Home() {
             aria-expanded={drawerOpen} aria-controls="side-drawer" aria-label={t('فتح القائمة الجانبية')}
             onClick={() => setDrawerOpen(true)}>☰</button>
           <div className="brand">
-            <h1>SUDANESE CARE 🏥</h1>
+            <img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" className="brand-logo" width="230" height="72" /><h1 className="sr-only">SUDANESE CARE</h1>
             <p>{t('منصة الربط الطبي لأسرة العناية المكثفة والمراكز الصحية')} — {countryF ? t(countryF) : t('كل الدول')}</p>
           </div>
           <label className="lang-pick"><span className="sr-only">{t('اللغة')}</span>
@@ -735,7 +735,7 @@ export default function Home() {
       <aside id="side-drawer" className={`drawer${drawerOpen ? ' open' : ''}`} aria-hidden={!drawerOpen}
         aria-label={t('القائمة الجانبية')}>
         <div className="drawer-head">
-          <b>SUDANESE CARE 🏥</b>
+          <img src="/logo.svg" alt="شعار SUDANESE CARE" width="190" height="59" style={{maxWidth:'70%',height:'auto'}} />
           <button ref={drawerCloseRef} type="button" className="icon-btn dark" aria-label={t('إغلاق القائمة')}
             onClick={() => setDrawerOpen(false)}>✕</button>
         </div>
@@ -754,14 +754,14 @@ export default function Home() {
           </button>
         )}
         <nav aria-label={t('أقسام المنصة')}>
-          {tabs.map(([k, label, icon, count]) => (
+          {tabs.slice(0, 1).map(([k, label, icon, count]) => (
             <button key={k} type="button" className={`drawer-item${tab === k ? ' on' : ''}`}
               aria-current={tab === k ? 'page' : undefined} tabIndex={drawerOpen ? 0 : -1}
               onClick={() => go(k)}>
               <span aria-hidden="true">{icon}</span> {label}
               {!!count && <span className="count-badge" aria-label={`${count}`}>{count}</span>}
             </button>
-          ))}<a href="/health-centers" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🩺</span><span>{t('المراكز الصحية')}</span></a><a href="/register-institution" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🏥</span><span>{t('تسجيل منشأة')}</span></a><a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a></nav></aside>
+          ))}<a href="/dispensaries" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🏨</span><span>{t('المستوصفات')}</span></a><a href="/health-centers" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🩺</span><span>{t('المراكز الصحية')}</span></a><a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a><a href="/register-institution" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">🏥</span><span>{t('تسجيل منشأة')}</span></a>{tabs.slice(1).map(([k, label, icon, count]) => (<button key={k} type="button" className={`drawer-item${tab === k ? ' on' : ''}`} aria-current={tab === k ? 'page' : undefined} tabIndex={drawerOpen ? 0 : -1} onClick={() => go(k)}><span aria-hidden="true">{icon}</span> {label}{!!count && <span className="count-badge">{count}</span>}</button>))}</nav></aside>
       <main id="main" className={isManager ? 'admin-main' : undefined}>
         <div className="card alert">
           {t('⚠️ تنبيه: اتصل بالمستشفى قبل التحرك، فعدد الأسرّة يتغير بسرعة. انتبه لحالة التأكيد ووقت آخر تحديث.')}
