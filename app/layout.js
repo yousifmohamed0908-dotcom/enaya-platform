@@ -1,4 +1,4 @@
-import './globals.css';import QrCode from './qr';
+import './globals.css';import QrCode from './qr';import RefreshButton,{SITE_URL} from './refresh';
 
 export const metadata = {
   title: 'SUDANESE CARE — أسرّة العناية المكثفة والمراكز الصحية',
@@ -12,7 +12,7 @@ export const metadata = {
     alternateLocale: ['en'],
   },
   twitter: { card: 'summary', title: 'SUDANESE CARE' },
-  alternates: { languages: { ar: '/', en: '/?lang=en' } },
+  metadataBase:new URL(SITE_URL),alternates:{canonical:'/',languages: { ar: '/', en: '/?lang=en' } },
 };
 export const viewport = { themeColor: '#075e4d', width: 'device-width', initialScale: 1 };
 
@@ -20,7 +20,7 @@ export const viewport = { themeColor: '#075e4d', width: 'device-width', initialS
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'MedicalOrganization',
-  name: 'SUDANESE CARE',
+  name:'SUDANESE CARE',url:SITE_URL,
   description: 'Platform linking ICU bed availability, health centers, referrals and approved health offers, focused on Sudan.',
   areaServed: 'SD',
   inLanguage: ['ar', 'en'],
@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
     <html lang="ar" dir="rtl">
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        {children}         <nav style={{display:'flex',gap:16,justifyContent:'center',flexWrap:'wrap',padding:'14px 10px',background:'#ecfdf5',fontFamily:'system-ui'}}><a href="/medicines">💊 الأدوية النادرة والصيدليات</a><a href="/owner-signup">إنشاء حساب المالك</a><a href="/">المنصة الرئيسية</a><a href="/dispensaries">المستوصفات</a><a href="/health-centers">🩺 المراكز الصحية</a><a href="/register-institution">🏥 تسجيل منشأة</a></nav><footer className="site-qr" aria-label="مشاركة المنصة"><div className="footer-logo"><img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="300" height="94" /></div><QrCode value="https://enaya-platform-rho.vercel.app" label="رمز QR لموقع المنصة — امسح للفتح أو شاركه" downloadName="enaya-platform-qr.png" /></footer>
+        {children}         <nav style={{display:'flex',gap:16,justifyContent:'center',flexWrap:'wrap',padding:'14px 10px',background:'#ecfdf5',fontFamily:'system-ui'}}><a href="/medicines">💊 الأدوية النادرة والصيدليات</a><a href="/owner-signup">إنشاء حساب المالك</a><a href="/">المنصة الرئيسية</a><a href="/dispensaries">المستوصفات</a><a href="/health-centers">🩺 المراكز الصحية</a><a href="/register-institution">🏥 تسجيل منشأة</a></nav><footer className="site-qr" aria-label="مشاركة المنصة"><div className="footer-logo"><img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="300" height="94" /></div><div style={{textAlign:'center',margin:'10px auto'}}><p style={{margin:'6px 0',fontWeight:800}}>رابط المنصة الرسمي الواحد: <a href={SITE_URL} dir="ltr">sudanese-care.vercel.app</a></p><p style={{margin:'6px 0'}}>كل التحديثات تصل على نفس الرابط — اضغط الزر للحصول على أحدث نسخة فورًا.</p><RefreshButton/></div><QrCode value="https://sudanese-care.vercel.app" label="رمز QR لموقع المنصة — امسح للفتح أو شاركه" downloadName="enaya-platform-qr.png" /></footer>
       </body>
     </html>
   );
