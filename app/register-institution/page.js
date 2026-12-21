@@ -25,7 +25,7 @@ export default function RegisterInstitution() {
   const [done, setDone] = useState(false);
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('type');
-    if (['hospital', 'health_center', 'pharmacy'].includes(t)) setF((s) => ({ ...s, type: t }));
+    if (['hospital', 'dispensary', 'health_center', 'pharmacy'].includes(t)) setF((s) => ({ ...s, type: t }));
   }, []);
   const missing = FIELDS.filter(([k]) => !String(f[k] || '').trim());
   async function submit(e) {
@@ -43,14 +43,14 @@ export default function RegisterInstitution() {
   return (
     <main className="register-page">
       <p><a href="/">← العودة إلى المنصة</a></p>
-      <h1>🏥 تسجيل منشأة في المنصة</h1>
+      <img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="320" height="100" style={{ maxWidth: '100%', height: 'auto' }} /><h1>🏥 تسجيل منشأة في المنصة</h1>
       <p>سجّل مستشفى أو <strong>مركزًا صحيًا</strong> أو صيدلية باسم المنشأة. <strong>جميع الحقول إلزامية</strong> (بيانات التواصل والموقع والخدمات والتخصصات والمسؤول)، ولا يمكن إرسال طلب ناقص. يصل الطلب إلى الإدارة كإشعار، ولا تُنشأ المنشأة وحسابها إلا بعد <strong>موافقة الإدارة</strong>.</p>
       {msg && <p role="status" className="register-msg">{msg}</p>}
       {!done && (
         <form onSubmit={submit} noValidate className="register-form">
           <label>نوع المنشأة *
             <select required value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-              <option value="hospital">🏥 مستشفى</option>
+              <option value="hospital">🏥 مستشفى</option>              <option value="dispensary">🏨 مستوصف</option>
               <option value="health_center">🩺 مركز صحي</option>
               <option value="pharmacy">💊 صيدلية</option>
             </select>
