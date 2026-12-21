@@ -60,6 +60,20 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .pw-wrap button{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);min-height:36px;padding:4px 12px}
 .pw-wrap input{padding-inline-end:96px}
 @media (max-width:560px){main{padding:12px}.grid{grid-template-columns:1fr}.msg{max-width:92%}}
+
+/* Institution registration + health centers + QR (WCAG 2.2 AA) */
+.register-page{max-width:860px}
+.register-form{display:grid;grid-template-columns:1fr;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.register-form button{min-height:52px;font-size:17px;margin-top:10px}
+.register-msg{background:#ecfdf5;border:1px solid #10b981;border-radius:12px;padding:12px}
+.cta-link{display:inline-flex;align-items:center;min-height:48px;background:var(--brand);color:#fff;text-decoration:none;font-weight:700;border-radius:12px;padding:10px 18px}
+.cta-link:hover{background:var(--brand-dark);color:#fff}
+.site-qr{display:flex;justify-content:center;padding:18px 12px 110px;background:var(--bg)}
+.qr-box{margin:0;text-align:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;display:inline-flex;flex-direction:column;align-items:center;gap:8px}
+.qr-box figcaption{display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700}
+.qr-box small{color:var(--muted);font-weight:400;word-break:break-all}
+.qr-download{min-height:44px;display:inline-flex;align-items:center;background:#eef4f1;border-radius:10px;padding:8px 14px;text-decoration:none}
+@media(min-width:768px){.register-form{grid-template-columns:1fr 1fr}.register-form label:has(textarea),.register-form button{grid-column:1/-1}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 
 /* Side drawer + bottom task bar: navigation never permanently covers content */
