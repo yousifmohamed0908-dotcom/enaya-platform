@@ -68,10 +68,10 @@ export default function ExtraFeatures({me,tab,setTab,lang,hospitals}){
   {stale&&(<div style={{...box,background:'#fffbeb',border:'2px solid #f59e0b'}}><b>⏰ تذكير تحديث:</b> مرّت أكثر من ساعتين على آخر تحديث لبيانات {myHosp.name}. حدّث الأسرّة وغسيل الكلى الآن. <button style={btn} onClick={()=>setTab&&setTab('institution')}>تحديث بياناتي</button></div>)}
   <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'10px 0'}}>
    <button style={btn2} onClick={()=>setView(view==='feedback'?'':'feedback')}>⭐ قيّم المنصة واقترح</button>
-   {(isInst||isAdmin)&&<button style={sound?btn:btn2} onClick={toggleSound}>{sound?'🔔 صوت الإحالات مفعّل':'🔕 تفعيل صوت وتنبيه الإحالات'}</button>}
-   {isAdmin&&<button style={btn} onClick={()=>setView(view==='reports'?'':'reports')}>📊 تقارير الأدمن والتقييم الشهري والشهادات</button>}
+   {me&&<button style={sound?btn:btn2} onClick={toggleSound}>{sound?'🔔 صوت الإحالات مفعّل':'🔕 تفعيل صوت وتنبيه الإحالات'}</button>}
+   {me&&<button style={btn} onClick={enablePush}>📱 تفعيل إشعارات الهاتف</button>}{pushMsg&&<span>{pushMsg}</span>}{isAdmin&&<button style={btn} onClick={()=>setView(view==='reports'?'':'reports')}>📊 تقارير الأدمن والتقييم الشهري والشهادات</button>}
   </div>
-  {(isInst||isAdmin)&&<p style={{color:'#64748b',fontSize:13}}>لتنبيه الإحالة بصوت: اضغط «تفعيل صوت وتنبيه الإحالات» مرة واحدة واسمح بالإشعارات، واترك المنصة مفتوحة. الصوت والاهتزاز يعملان أثناء فتح التطبيق؛ التنبيه عند إغلاقه تماماً يحتاج خدمة Push خارجية.</p>}
+  {me&&<p style={{color:'#64748b',fontSize:13}}>لتنبيه الإحالة بصوت: اضغط «تفعيل صوت وتنبيه الإحالات» مرة واحدة واسمح بالإشعارات، واترك المنصة مفتوحة. الصوت والاهتزاز يعملان أثناء فتح التطبيق؛ التنبيه عند إغلاقه تماماً يحتاج خدمة Push خارجية.</p>}
   {view==='feedback'&&(<section style={box}><h3>⭐ تقييمك واقتراحك</h3>
    <input style={inp} placeholder="الاسم (اختياري)" value={fb.name} onChange={e=>setFb({...fb,name:e.target.value})} />
    <select style={inp} value={fb.type} onChange={e=>setFb({...fb,type:e.target.value})}><option value="individual">فرد</option><option value="institution">مؤسسة</option></select>
