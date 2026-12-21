@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
     <html lang="ar" dir="rtl">
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        {children}         <nav style={{display:'flex',gap:16,justifyContent:'center',flexWrap:'wrap',padding:'14px 10px',background:'#ecfdf5',fontFamily:'system-ui'}}><a href="/medicines">💊 الأدوية النادرة والصيدليات</a><a href="/owner-signup">إنشاء حساب المالك</a><a href="/">المنصة الرئيسية</a><a href="/health-centers">🩺 المراكز الصحية</a><a href="/register-institution">🏥 تسجيل منشأة</a></nav><footer className="site-qr" aria-label="مشاركة المنصة"><div className="footer-logo"><img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="300" height="94" /></div><QrCode value="https://enaya-platform-rho.vercel.app" label="رمز QR لموقع المنصة — امسح للفتح أو شاركه" downloadName="enaya-platform-qr.png" /></footer>
+        {children}         <nav style={{display:'flex',gap:16,justifyContent:'center',flexWrap:'wrap',padding:'14px 10px',background:'#ecfdf5',fontFamily:'system-ui'}}><a href="/medicines">💊 الأدوية النادرة والصيدليات</a><a href="/owner-signup">إنشاء حساب المالك</a><a href="/">المنصة الرئيسية</a><a href="/dispensaries">المستوصفات</a><a href="/health-centers">🩺 المراكز الصحية</a><a href="/register-institution">🏥 تسجيل منشأة</a></nav><footer className="site-qr" aria-label="مشاركة المنصة"><div className="footer-logo"><img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="300" height="94" /></div><QrCode value="https://enaya-platform-rho.vercel.app" label="رمز QR لموقع المنصة — امسح للفتح أو شاركه" downloadName="enaya-platform-qr.png" /></footer>
       </body>
     </html>
   );
