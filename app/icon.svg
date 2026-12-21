@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SUDANESE CARE">
+  <defs><clipPath id="r"><rect width="512" height="512" rx="96"/></clipPath></defs>
+  <g clip-path="url(#r)">
+    <rect width="512" height="171" fill="#d21034"/>
+    <rect y="171" width="512" height="171" fill="#ffffff"/>
+    <rect y="342" width="512" height="170" fill="#111111"/>
+    <polygon points="0,0 240,256 0,512" fill="#007229"/>
+  </g>
+  <g fill="#ffffff" stroke="#063f31" stroke-width="16">
+    <rect x="286" y="126" width="92" height="260" rx="20"/>
+    <rect x="202" y="210" width="260" height="92" rx="20"/>
+  </g>
+</svg>
