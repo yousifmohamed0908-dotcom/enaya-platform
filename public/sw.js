@@ -24,3 +24,24 @@ self.addEventListener('fetch', (e) => {
     return res;
   })));
 });
+
+self.addEventListener('push',(e)=>{
+ let d={};
+ try{d=e.data?e.data.json():{};}catch(_){d={body:e.data?e.data.text():''};}
+ const title=d.title||'SUDANESE CARE';
+ e.waitUntil(self.registration.showNotification(title,{
+  body:d.body||'لديك إشعار جديد',
+  icon:'/icon-192.png',badge:'/icon-192.png',
+  tag:d.tag||'enaya-notification',renotify:true,
+  vibrate:[200,100,200,100,300],
+  data:{url:d.url||'/',type:d.type||'',tab:d.tab||''}
+ }));
+});
+self.addEventListener('notificationclick',(e)=>{
+ e.notification.close();
+ const url=(e.notification.data&&e.notification.data.url)||'/';
+ e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then((cs)=>{
+  for(const c of cs){if('focus' in c){c.navigate(url);return c.focus();}}
+  return clients.openWindow(url);
+ }));
+});
