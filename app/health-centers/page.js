@@ -24,7 +24,7 @@ export default function HealthCenters() {
   return (
     <main className="register-page">
       <p><a href="/">← العودة إلى المنصة</a></p>
-      <h1>🩺 المراكز الصحية</h1>
+      <img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" width="320" height="100" style={{maxWidth:'100%',height:'auto'}} /><h1>🩺 المراكز الصحية ({rows.length})</h1>
       <p>ابحث عن مركز صحي بالاسم أو المدينة أو الخدمة أو التخصص، وتواصل معه مباشرة أو افتح موقعه على الخريطة.</p>
       <p><a className="cta-link" href="/register-institution?type=health_center">➕ تسجيل مركز صحي جديد (جميع الحقول إلزامية — بموافقة الإدارة)</a></p>
       <label>بحث في المراكز الصحية
@@ -34,7 +34,7 @@ export default function HealthCenters() {
       <div className="grid" style={{ marginTop: 16 }}>
         {list.map((h) => (
           <article key={h.id} className="card">
-            <h2>🩺 {h.name}</h2>
+            <h2>🩺 {h.name}</h2>{h.needs_verification&&<p><span className="badge">⚠ يحتاج تحققًا</span> <small>المصدر: {h.source}</small></p>}
             <p>📍 {[h.address, h.city, h.state, h.country].filter(Boolean).join('، ')}</p>
             {!!(h.services || []).length && <p>🧰 الخدمات: {h.services.join('، ')}</p>}
             {!!(h.specialties || []).length && <p>👨‍⚕️ التخصصات: {h.specialties.join('، ')}</p>}
