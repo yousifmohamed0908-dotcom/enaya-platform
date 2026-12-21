@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
     <html lang="ar" dir="rtl">
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-        {children}
+        {children}         <nav style={{display:'flex',gap:16,justifyContent:'center',flexWrap:'wrap',padding:'14px 10px',background:'#ecfdf5',fontFamily:'system-ui'}}><a href="/medicines">💊 الأدوية النادرة والصيدليات</a><a href="/owner-signup">إنشاء حساب المالك</a><a href="/">المنصة الرئيسية</a></nav>
       </body>
     </html>
   );
