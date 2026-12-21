@@ -53,7 +53,7 @@ export async function POST(req) {
   const dup = (prev || []).some((r) => r.details?.status === 'pending' && (r.details?.email === d.email || r.details?.name === d.name));
   if (dup) return NextResponse.json({ error: 'يوجد طلب تسجيل معلّق لهذه المنشأة/البريد بانتظار موافقة الإدارة' }, { status: 409 });
   const details = { ...d, status: 'pending', ...coordsFromUrl(d.google_maps_url), submitted_at: new Date().toISOString() };
-  const { data: row, error } = await admin.from('audit_log').insert({ actor_email: d.email, action: 'institution_registration_request', entity: 'institution_registration', details }).select('id').single();
+  const { data: row, error } = await admin.from('audit_log').insert({ action: 'institution_registration_request', entity: 'institution_registration', details }).select('id').single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // Notify every admin (in-app notification card).
   const { data: admins } = await admin.from('profiles').select('id').eq('role', 'admin').eq('active', true);
