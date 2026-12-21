@@ -15,7 +15,7 @@ const REQUIRED = {
   google_maps_url: 'رابط موقع قوقل', address: 'العنوان التفصيلي',
   services: 'الخدمات', specialties: 'التخصصات', responsible_person: 'الشخص المسؤول',
 };
-const TYPES = ['hospital', 'dispensary', 'health_center', 'pharmacy'];
+const TYPES = ['hospital', 'dispensary', 'health_center', 'pharmacy', 'lab'];
 
 function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
