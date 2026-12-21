@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
-import { requireManager, readJson } from '../../../../lib/admin-api';
+import { requireManager, readJson } from '../../../../lib/admin-api';import {uniqueUsername,tempPassword as makeTempPassword,usernameToEmail,deliverCredentials} from '../../../../lib/credentials';
 
 // Admin approve/reject for public institution registrations.
 // Approve: create+activate the institution (hospitals) and its user account.
@@ -50,10 +50,10 @@ export async function POST(req) {
     const { data: ex } = await admin.from('profiles').select('id').eq('username', cand).maybeSingle();
     if (!ex) { username = cand; break; }
   }
-  const tempPassword = 'Enaya-' + randomBytes(9).toString('base64url') + '9!';
+  const tempPassword = makeTempPassword();
   const role = d.type === 'pharmacy' ? 'pharmacy' : 'hospital';
   const { data: created, error: uErr } = await admin.auth.admin.createUser({
-    email: username + '@users.enaya-platform.local', password: tempPassword, email_confirm: true,
+    email: usernameToEmail(username), password: tempPassword, email_confirm: true,
     user_metadata: { institution_name: d.name, contact_email: d.email },
   });
   if (uErr) return NextResponse.json({ error: 'أُنشئت المنشأة لكن تعذر إنشاء المستخدم: ' + uErr.message, hospital_id: hosp.id }, { status: 500 });
@@ -61,7 +61,7 @@ export async function POST(req) {
   let { error: pErr } = await admin.from('profiles').upsert(profile);
   if (pErr && /active/.test(pErr.message || '')) { delete profile.active; ({ error: pErr } = await admin.from('profiles').upsert(profile)); }
   if (pErr) return NextResponse.json({ error: 'تعذر تفعيل ملف المستخدم: ' + pErr.message, hospital_id: hosp.id }, { status: 500 });
-  await admin.from('audit_log').update({ details: { ...d, status: 'approved', hospital_id: hosp.id, user_id: created.user.id, username, reviewed_by: me.email || me.username || me.id, reviewed_at: new Date().toISOString() } }).eq('id', row.id);
+  const delivery = await deliverCredentials(d, username, tempPassword); await admin.from('audit_log').update({ details: { ...d, status: 'approved', delivery: { whatsapp: delivery.whatsapp.status, email: delivery.email.status }, hospital_id: hosp.id, user_id: created.user.id, username, reviewed_by: me.email || me.username || me.id, reviewed_at: new Date().toISOString() } }).eq('id', row.id);
   const { data: admins } = await admin.from('profiles').select('id').eq('role', 'admin').eq('active', true); if (admins?.length) await admin.from('notifications').insert(admins.map((a) => ({ user_id: a.id, type: 'info', tab: 'registrations', title: '✅ تمت الموافقة على منشأة: ' + d.name, body: 'اسم المستخدم التلقائي: ' + username + ' · أرسل بيانات الدخول إلى واتساب المنشأة ' + d.whatsapp }))); await admin.from('notifications').insert({ user_id: created.user.id, type: 'info', tab: 'account', title: '✅ تمت الموافقة على تسجيل منشأتك', body: d.name + ' — أكمل تحديث بياناتك وخدماتك من حساب المنشأة' });
-  return NextResponse.json({ ok: true, status: 'approved', hospital_id: hosp.id, username, temp_password: tempPassword, institution_name: d.name, responsible_person: d.responsible_person, whatsapp: d.whatsapp, phone: d.phone, email: d.email, message: 'تم إنشاء وتفعيل المنشأة والمستخدم. سلّم اسم المستخدم وكلمة المرور المؤقتة للمسؤول، وسيُطلب تغييرها عند أول دخول.' });
+  return NextResponse.json({ ok: true, status: 'approved', hospital_id: hosp.id, username, temp_password: tempPassword, delivery, institution_name: d.name, responsible_person: d.responsible_person, whatsapp: d.whatsapp, phone: d.phone, email: d.email, message: 'تم إنشاء وتفعيل المنشأة والمستخدم. سلّم اسم المستخدم وكلمة المرور المؤقتة للمسؤول، وسيُطلب تغييرها عند أول دخول.' });
 }
