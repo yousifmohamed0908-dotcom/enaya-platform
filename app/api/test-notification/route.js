@@ -11,7 +11,7 @@ export async function GET(req){
  if(error)return NextResponse.json({ok:false,error:error.message},{status:500});
  const title='🔴🚑 إشعار تجريبي — تحويل عاجل (تجريبي)';
  const body='تجريبي: هذا إشعار اختبار من منصة SUDANESE CARE للتأكد من وصول إشعارات التحويل الحمراء إلى الإدارة. لا توجد حالة حقيقية.';
- const rows=(admins||[]).map(a=>({user_id:a.id,type:'referral',title,body,link:'/'}));
+ const rows=(admins||[]).map(a=>({user_id:a.id,type:'referral',title,body}));
  let inserted=0;
  if(rows.length){const {data,error:e2}=await db.from('notifications').insert(rows).select('id');if(e2)return NextResponse.json({ok:false,error:e2.message,admins:(admins||[]).length},{status:500});inserted=(data||[]).length;}
  let push={sent:0,failed:0,total:0};
