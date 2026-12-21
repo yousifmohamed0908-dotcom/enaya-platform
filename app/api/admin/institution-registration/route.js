@@ -1,21 +1,20 @@
 import { NextResponse } from 'next/server';
 import { requireManager, readJson } from '../../../../lib/admin-api';
 import { uniqueUsername, tempPassword, deliverCredentials } from '../../../../lib/credentials';
-async function insertHospital(admin,payload){const p={...payload};for(let i=0;i<12;i++){const {data,error}=await admin.from('hospitals').insert(p).select('id').single();if(!error)return{data};const m=String(error.message||'').match(/'([a-z_]+)' column/)||String(error.message||'').match(/column ([a-z_]+)/);if(m&&m[1] in p){delete p[m[1]];continue;}return{error};}return{error:{message:'تعذر إنشاء المنشأة'}};}
-function roleFor(type){const t=String(type||'').toLowerCase();if(t.includes('pharm')||t.includes('صيدل'))return'pharmacy';if(t.includes('lab')||t.includes('مختبر')||t.includes('معمل'))return'lab';if(t.includes('hospital')||t.includes('مستشف'))return'hospital';return'institution';}
+async function insertHospital(admin,payload){const p={...payload};for(let i=0;i<16;i++){const {data,error}=await admin.from('hospitals').insert(p).select('id').single();if(!error)return{data};const m=String(error.message||'').match(/'([a-z_]+)' column/)||String(error.message||'').match(/column "?([a-z_]+)"?/);if(m&&m[1] in p){delete p[m[1]];continue;}return{error};}return{error:{message:'تعذر إنشاء المنشأة'}};}
+function roleFor(type){const t=String(type||'').toLowerCase();if(t==='pharmacy')return'pharmacy';if(t==='lab')return'lab';if(t==='hospital')return'hospital';return'institution';}
 export async function POST(req){
 try{
 const {admin,me,error:guardError}=await requireManager(req);if(guardError)return guardError;
-if(!['owner','admin','supervisor'].includes(me.role))return NextResponse.json({error:'اعتماد تسجيل المنشآت للمالك أو المدير أو المشرف فقط'},{status:403});
 const b=await readJson(req);
 if(!b?.id||!['approve','reject'].includes(b.action))return NextResponse.json({error:'طلب غير صالح: اختر اعتماد أو رفض'},{status:400});
-const {data:row}=await admin.from('audit_log').select('*').eq('id',b.id).eq('action','institution_registration').maybeSingle();
+const {data:row}=await admin.from('audit_log').select('*').eq('id',b.id).eq('action','institution_registration_request').maybeSingle();
 if(!row)return NextResponse.json({error:'طلب التسجيل غير موجود'},{status:404});
 const d=row.details||{};
 if(d.status!=='pending')return NextResponse.json({error:'تمت معالجة هذا الطلب مسبقاً: '+d.status},{status:409});
 if(b.action==='reject'){await admin.from('audit_log').update({details:{...d,status:'rejected',reviewed_by:me.username,reviewed_at:new Date().toISOString()}}).eq('id',row.id);return NextResponse.json({ok:true,status:'rejected'});}
 const split=(s)=>String(s||'').split(/[،,\n]/).map(x=>x.trim()).filter(Boolean);
-const {data:hosp,error:hErr}=await insertHospital(admin,{name:d.name,facility_type:d.type,country:d.country,city:d.city,state:d.state,area:d.area,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,website:d.website||null,working_hours:d.working_hours,emergency_available:d.emergency_available,services:split(d.services),specialties:split(d.specialties),notes:d.notes,source:'public_registration',verified:true,active:true});
+const {data:hosp,error:hErr}=await insertHospital(admin,{name:d.name,type:d.type,facility_type:d.type,country:d.country,city:d.city,state:d.state,address:d.address,google_maps_url:d.google_maps_url,latitude:d.latitude,longitude:d.longitude,phone:d.phone,whatsapp:d.whatsapp,email:d.email,supervisor_name:d.supervisor_name,supervisor_phone:d.supervisor_phone,responsible_person:d.responsible_person,services:split(d.services),specialties:split(d.specialties),source:'public_registration',verified:true,active:true});
 if(hErr||!hosp)return NextResponse.json({error:'فشل إنشاء المنشأة: '+(hErr?.message||'')},{status:500});
 const role=roleFor(d.type);
 const username=await uniqueUsername(admin,role,d.name||d.email);
