@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { supabase } from '../../lib/supabase';
+
 
 // Health centers section: search + services/contacts/location, clear
 // registration entry (mandatory fields + admin approval).
@@ -10,9 +10,9 @@ export default function HealthCenters() {
   const [msg, setMsg] = useState('جارٍ تحميل المراكز الصحية…');
   useEffect(() => {
     (async () => {
-      if (!supabase) { setMsg('الخدمة غير مهيأة'); return; }
-      const { data, error } = await supabase.from('hospitals').select('*').eq('facility_type', 'health_center').order('name');
-      if (error) { setMsg('تعذر تحميل المراكز الصحية: ' + error.message); return; }
+      const r = await fetch('/api/health-centers');
+      const j = await r.json().catch(() => ({})); const data = j.centers || [];
+      if (!r.ok) { setMsg('تعذر تحميل المراكز الصحية: ' + (j.error || r.status)); return; }
       setRows(data || []);
       setMsg((data || []).length ? '' : 'لا توجد مراكز صحية مسجلة بعد — سجّل مركزك ليظهر هنا بعد موافقة الإدارة.');
     })();
