@@ -10,7 +10,7 @@ const b=await readJson(req);
 if(!b?.id||!['approve','reject'].includes(b.action))return NextResponse.json({error:'طلب غير صالح: اختر اعتماد أو رفض'},{status:400});
 const {data:row}=await admin.from('audit_log').select('*').eq('id',b.id).eq('action','institution_registration_request').maybeSingle();
 if(!row)return NextResponse.json({error:'طلب التسجيل غير موجود'},{status:404});
-const d=row.details||{};
+let d={};try{d=typeof row.details==='string'?JSON.parse(row.details||'{}'):(row.details||{});}catch{d={};}
 if(d.status!=='pending')return NextResponse.json({error:'تمت معالجة هذا الطلب مسبقاً: '+d.status},{status:409});
 if(b.action==='reject'){await admin.from('audit_log').update({details:{...d,status:'rejected',reviewed_by:me.username,reviewed_at:new Date().toISOString()}}).eq('id',row.id);return NextResponse.json({ok:true,status:'rejected'});}
 const split=(s)=>String(s||'').split(/[،,\n]/).map(x=>x.trim()).filter(Boolean);
