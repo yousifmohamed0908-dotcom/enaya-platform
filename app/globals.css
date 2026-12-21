@@ -128,3 +128,27 @@ legend{padding:0 8px;color:var(--brand-dark)}
 .toolbar .ghost{min-height:40px;padding:6px 14px}
 input[type="search"]{-webkit-appearance:none;appearance:none}
 @media print{.taskbar,header.appbar,.drawer,.drawer-backdrop,button{display:none!important}main{padding-bottom:0}.card{break-inside:avoid;box-shadow:none}}
+
+/* Admin reports as notifications + desktop dashboard (WCAG 2.2 AA: >=44px targets, visible focus, dialog drawer) */
+.report-hint{color:var(--muted);margin:4px 0 12px}
+.report-notifications{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+.report-card{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;text-align:start;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-inline-start:5px solid var(--brand);border-radius:var(--radius);padding:12px 14px;box-shadow:0 1px 4px rgba(4,50,40,.08)}
+.report-card:hover{background:#eef4f1}
+.report-card-icon{font-size:26px;line-height:1}
+.report-card-body{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.report-card-body strong{font-size:16px}
+.report-card-body small{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.report-card-open{color:var(--brand-dark);font-weight:700;white-space:nowrap}
+.report-drawer-backdrop{position:fixed;inset:0;z-index:60;background:rgba(6,30,24,.55);border-radius:0;padding:0}
+.report-drawer-backdrop:hover{background:rgba(6,30,24,.55)}
+.report-drawer{position:fixed;top:0;bottom:0;inset-inline-end:0;z-index:70;width:min(720px,100vw);background:var(--surface);color:var(--ink);box-shadow:0 0 32px rgba(4,50,40,.35);padding:18px;overflow-y:auto}
+.report-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px}
+.report-drawer-head h4{margin:0;font-size:19px}
+.report-drawer-close{min-width:44px;min-height:44px;border-radius:50%;background:#eef4f1;color:var(--ink);font-size:18px}
+.medicines-drawer-link{text-decoration:none}
+.taskbar .medicines-taskbar-link{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);text-decoration:none;min-height:60px;padding:6px 2px;font-size:12px;font-weight:600;text-align:center;line-height:1.25}
+.taskbar .medicines-taskbar-link:hover{background:#eef4f1;color:var(--brand-dark)}
+@media(min-width:768px){.report-notifications{grid-template-columns:1fr 1fr}.drawer{width:min(380px,86vw)}}
+@media(min-width:1024px){main{max-width:1180px}main.admin-main{max-width:1320px;padding-inline:28px}.admin-main .grid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}.report-notifications{grid-template-columns:repeat(4,1fr)}.report-card{flex-direction:column;align-items:flex-start;min-height:132px}.report-card-body small{white-space:normal}.taskbar{inset-inline:auto;left:50%;transform:translateX(-50%);width:min(980px,96vw);bottom:14px;border:1px solid var(--line);border-radius:18px;overflow:hidden}main{padding-bottom:116px}.drawer{width:400px}}
+@media(max-width:560px){.taskbar button,.taskbar .medicines-taskbar-link{font-size:11px;padding-inline:1px}.report-drawer{padding:14px}}
+@media(prefers-reduced-motion:reduce){.drawer{transition:none}}
