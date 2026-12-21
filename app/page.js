@@ -762,7 +762,7 @@ export default function Home() {
               {!!count && <span className="count-badge" aria-label={`${count}`}>{count}</span>}
             </button>
           ))}<a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a></nav></aside>
-      <main id="main" className={isAdmin ? 'admin-main' : undefined}>
+      <main id="main" className={isManager ? 'admin-main' : undefined}>
         <div className="card alert">
           {t('⚠️ تنبيه: اتصل بالمستشفى قبل التحرك، فعدد الأسرّة يتغير بسرعة. انتبه لحالة التأكيد ووقت آخر تحديث.')}
         </div>
