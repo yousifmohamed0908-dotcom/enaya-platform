@@ -4,7 +4,7 @@ import { supabase, usernameToEmail, isConfigured } from '../lib/supabase';
 import { isValidEmail, isValidPhone, telHref, phoneDigits, safeHttpUrl, normalizeHttpUrl, strongPassword, matchesSearch, freshnessOf, isExpiredDate } from '../lib/validate';
 import { LANGUAGES, dirFor, translate, relativeTime } from '../lib/i18n';
 
-let LANG = 'ar';
+import ExtraFeatures from './extra';let LANG = 'ar';
 const rel = (iso) => relativeTime(LANG, iso);
 // مصطلحات المستشفيات القياسية المتعارف عليها (وحدات العناية والخدمات الحرجة)
 const UNITS = [
@@ -793,7 +793,7 @@ export default function Home() {
             <button onClick={() => { setLoading(true); load(); }}>{t('إعادة المحاولة')}</button>
           </div>
         )}
-        {tab === 'board' && (
+        <ExtraFeatures me={me} tab={tab} setTab={setTab} lang={lang} hospitals={hospitals} />{tab === 'board' && (
           <>
             <div className="row">
               <div style={{ flex: 1 }}>
