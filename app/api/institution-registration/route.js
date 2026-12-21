@@ -15,7 +15,7 @@ const REQUIRED = {
   google_maps_url: 'رابط موقع قوقل', address: 'العنوان التفصيلي',
   services: 'الخدمات', specialties: 'التخصصات', responsible_person: 'الشخص المسؤول',
 };
-const TYPES = ['hospital', 'dispensary', 'health_center', 'pharmacy', 'lab'];
+const TYPES = ['hospital', 'dispensary', 'health_center', 'pharmacy', 'lab', 'institution'];
 
 function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -56,7 +56,7 @@ export async function POST(req) {
   const { data: row, error } = await admin.from('audit_log').insert({ action: 'institution_registration_request', entity: 'institution_registration', details }).select('id').single();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // Notify every admin (in-app notification card).
-  const { data: admins } = await admin.from('profiles').select('id').eq('role', 'admin').eq('active', true);
+  const { data: admins } = await admin.from('profiles').select('id').in('role', ['owner','admin','supervisor']).eq('active', true);
   const typeLabel = d.type === 'health_center' ? 'مركز صحي' : d.type === 'dispensary' ? 'مستوصف' : d.type === 'pharmacy' ? 'صيدلية' : 'مستشفى';
   if (admins?.length) {
     await admin.from('notifications').insert(admins.map((a) => ({
