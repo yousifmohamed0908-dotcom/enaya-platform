@@ -21,7 +21,7 @@ const SPECIALTIES = ['الباطنية', 'القلب', 'الكلى والغسي�
 const DOCTOR_TITLES = ['استشاري', 'أخصائي', 'نائب أخصائي', 'طبيب عمومي', 'زائر'];
 const beds = (h) => UNITS.reduce((sum, [k]) => sum + (h[k] ?? 0), 0);
 const hasData = (h) => UNITS.some(([k]) => h[k] !== null && h[k] !== undefined);
-const ROLE_AR = { admin: 'مدير', supervisor: 'مشرف', updater: 'محدِّث', hospital: 'حساب مستشفى', viewer: 'مشاهد' };
+const ROLE_AR = { admin: 'مدير', supervisor: 'مشرف', updater: 'محدِّث', hospital: 'حساب مستشفى', viewer: 'مشاهد', pharmacy: 'صيدلية' };
 const PRIORITY_AR = { low: 'منخفضة', normal: 'عادية', high: 'عالية', urgent: 'عاجلة' };
 const TASK_STATUS_AR = { pending: 'بانتظار البدء', in_progress: 'جارية', done: 'منجزة', cancelled: 'ملغاة' };
 const OFFER_STATUS_AR = { pending: 'بانتظار قبول المدير', approved: 'معتمد ومنشور', rejected: 'مرفوض' };
@@ -1377,7 +1377,7 @@ export default function Home() {
                   {me.role === 'admin' && <>
                     <option value="supervisor">{t('مشرف — يدير المهام والعروض والإحالات')}</option>
                     <option value="updater">{t('محدِّث — كل المستشفيات')}</option>
-                    <option value="viewer">{t('مشاهد')}</option>
+                    <option value="viewer">{t('مشاهد')}</option>                       <option value="pharmacy">{t('💊 صيدلية — أدوية نادرة فقط')}</option>
                     <option value="admin">{t('مدير')}</option>
                   </>}
                 </select>
