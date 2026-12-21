@@ -1,4 +1,4 @@
-import './globals.css';import QrCode from './qr';import RefreshButton,{SITE_URL} from './refresh';
+import './globals.css';import QrCode from './qr';import RefreshButton from './refresh';const SITE_URL='https://sudanese-care.vercel.app';
 
 export const metadata = {
   title: 'SUDANESE CARE — أسرّة العناية المكثفة والمراكز الصحية',
