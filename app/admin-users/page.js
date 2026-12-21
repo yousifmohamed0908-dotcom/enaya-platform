@@ -11,7 +11,7 @@ const [login,setLogin]=useState({username:'',password:''});
 const [f,setF]=useState({displayName:'',role:'institution',contactEmail:'',contactPhone:'',username:''});
 async function load(){
 setLoading(true);try{const {data:{session}}=await supabase.auth.getSession();if(!session){setMe(null);return;}setToken(session.access_token);const {data:p}=await supabase.from('profiles').select('*').eq('id',session.user.id).maybeSingle();setMe(p||null);
-if(p&&['owner','admin','supervisor'].includes(p.role)){const {data:rows}=await supabase.from('audit_log').select('*').eq('action','institution_registration').order('created_at',{ascending:false}).limit(50);setPending((rows||[]).filter(r=>r.details?.status==='pending'));}
+if(p&&['owner','admin','supervisor'].includes(p.role)){const {data:rows}=await supabase.from('audit_log').select('*').eq('action','institution_registration_request').order('created_at',{ascending:false}).limit(50);setPending((rows||[]).filter(r=>r.details?.status==='pending'));}
 }catch(e){setErr(e.message);}finally{setLoading(false);}}
 useEffect(()=>{load();},[]);
 async function doLogin(e){e.preventDefault();setErr('');setMsg('');const miss=[];if(!login.username.trim())miss.push('اسم المستخدم');if(!login.password)miss.push('كلمة المرور');if(miss.length){setErr('الحقول الناقصة: '+miss.join('، '));return;}setBusy(true);try{const email=login.username.includes('@')?login.username.trim():login.username.trim().toLowerCase()+'@sudanese.care';const {error}=await supabase.auth.signInWithPassword({email,password:login.password});if(error)throw error;setMsg('تم تسجيل الدخول ✅');await load();}catch(e){setErr('فشل تسجيل الدخول: '+e.message);}finally{setBusy(false);}}
