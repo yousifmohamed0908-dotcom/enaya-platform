@@ -715,7 +715,7 @@ export default function Home() {
             <img src="/logo.svg" alt="شعار SUDANESE CARE بألوان علم السودان" className="brand-logo" width="230" height="72" /><h1 className="sr-only">SUDANESE CARE</h1>
             <p>{t('منصة الربط الطبي لأسرة العناية المكثفة والمراكز الصحية')} — {countryF ? t(countryF) : t('كل الدول')}</p>
           </div>
-          <label className="lang-pick"><span className="sr-only">{t('اللغة')}</span>
+          <span className="header-actions"><RefreshButton/><button type="button" className="bell-btn" onClick={()=>go(me?'inbox':'login')} aria-label={'الإشعارات'+(unread?'، '+unread+' غير مقروءة':'')}>🔔{unread>0&&<span className="bell-count">{unread>99?'99+':unread}</span>}</button></span><label className="lang-pick"><span className="sr-only">{t('اللغة')}</span>
             <select aria-label={t('اللغة')} value={lang} onChange={(e) => setLang(e.target.value)}>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
             </select>
