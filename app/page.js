@@ -761,10 +761,8 @@ export default function Home() {
               <span aria-hidden="true">{icon}</span> {label}
               {!!count && <span className="count-badge" aria-label={`${count}`}>{count}</span>}
             </button>
-          ))}
-        </nav>
-      </aside>
-      <main id="main">
+          ))}<a href="/medicines" className="drawer-item medicines-drawer-link" tabIndex={drawerOpen ? 0 : -1}><span className="drawer-item-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a></nav></aside>
+      <main id="main" className={isAdmin ? 'admin-main' : undefined}>
         <div className="card alert">
           {t('⚠️ تنبيه: اتصل بالمستشفى قبل التحرك، فعدد الأسرّة يتغير بسرعة. انتبه لحالة التأكيد ووقت آخر تحديث.')}
         </div>
@@ -1452,7 +1450,7 @@ export default function Home() {
             <span>{label}</span>
           </button>
         ))}
-        <button type="button" aria-haspopup="true" aria-expanded={drawerOpen} aria-controls="side-drawer"
+        <a href="/medicines" className="medicines-taskbar-link"><span className="taskbar-icon" aria-hidden="true">💊</span><span>{t('الأدوية والصيدليات')}</span></a>         <button type="button" aria-haspopup="true" aria-expanded={drawerOpen} aria-controls="side-drawer"
           onClick={() => setDrawerOpen(true)}>
           <span className="taskbar-icon" aria-hidden="true">☰</span>
           <span>{t('القائمة')}</span>
@@ -1547,7 +1545,7 @@ function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, ope
     }
   }, [priv?.emergency_phone, priv?.emergency_contact_name]);
   const useMyLocation = () => {
-    if (!navigator.geolocation) return setLocMsg(t('جهازك لا يدعم تحديد الموقع؛ الصق رابط قوقل أو أدخل الإحداثيات يدوياً.'));
+    if (!navigator.geolocation) return setLocMsg(t('جهازك لا يدعم تحديد الموقع؛ ابحث في قوقل والصق رابط الخريطة.'));
     setLocMsg(t('جارٍ تحديد موقعك… اسمح للمتصفح بالوصول للموقع.'));
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -1556,13 +1554,13 @@ function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, ope
           location_url: `https://www.google.com/maps?q=${lat},${lng}` }));
         setLocMsg(t('حُدد موقعك من الجهاز ✅ راجعه ثم احفظ.'));
       },
-      () => setLocMsg(t('تعذّر تحديد الموقع من الجهاز؛ ابحث في قوقل والصق الرابط أو أدخل الإحداثيات يدوياً.')),
+      () => setLocMsg(t('تعذّر تحديد الموقع من الجهاز؛ ابحث في قوقل والصق رابط الخريطة.')),
       { enableHighAccuracy: true, timeout: 15000 });
   };
   const onMapsLink = (url) => {
     const c = parseMapsLink(url);
     setV((cur) => ({ ...cur, location_url: url, ...(c ? { latitude: c.lat, longitude: c.lng } : {}) }));
-    setLocMsg(c ? t('استُخرجت الإحداثيات من رابط قوقل ✅') : t('إن كان رابطاً مختصراً افتحه في قوقل وانسخ الرابط الكامل من شريط العنوان.'));
+    setLocMsg(c ? t('تم تحديد الموقع من رابط قوقل ✅') : t('إن كان رابطاً مختصراً افتحه في قوقل وانسخ الرابط الكامل من شريط العنوان.'));
   };
   const save = () => {
     const fail = (m) => { setLocMsg(m); };
@@ -1577,10 +1575,10 @@ function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, ope
       if (tot !== null && av !== null && av > tot) return fail(t('الماكينات الخالية لا تتجاوز إجمالي الماكينات'));
     }
     const latEmpty = v.latitude === ''; const lngEmpty = v.longitude === '';
-    if (latEmpty !== lngEmpty) return fail(t('أدخل خط العرض وخط الطول معاً أو اتركهما فارغين'));
+    if (latEmpty !== lngEmpty) return fail(t('الموقع المستخرج من الرابط غير مكتمل؛ الصق رابط خريطة كاملاً'));
     if (!latEmpty && (Math.abs(Number(v.latitude)) > 90 || Math.abs(Number(v.longitude)) > 180
         || !Number.isFinite(Number(v.latitude)) || !Number.isFinite(Number(v.longitude)))) {
-      return fail(t('إحداثيات غير صالحة (العرض -90..90، الطول -180..180)'));
+      return fail(t('الموقع المستخرج من رابط الخريطة غير صالح؛ تحقق من الرابط'));
     }
     if (contactsEditable) {
       if (v.phone && !isValidPhone(v.phone)) return fail(t('رقم التواصل الرئيسي غير صالح'));
@@ -1708,7 +1706,7 @@ function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, ope
       </div>
       <fieldset>
         <legend><b>{t('📍 الموقع (إلزامي جداً)')}</b></legend>
-        <p className="muted">{t('الموقع مهم جداً لوصول المرضى والإحالات. حدّده من جهازك وأنت في المؤسسة، أو ابحث عنه في قوقل والصق الرابط، أو أدخل الإحداثيات يدوياً.')}</p>
+        <p className="muted">{t('الموقع مهم جداً لوصول المرضى والإحالات. حدّده من جهازك وأنت في المؤسسة، أو ابحث عنه في قوقل والصق رابط الخريطة يدوياً.')}</p>
         <div className="row">
           <button type="button" onClick={useMyLocation}>{t('📍 استخدام موقعي الحالي')}</button>
           <a className="btn" href={googleSearchUrl(h)} target="_blank" rel="noreferrer">{t('ابحث عن موقعي في قوقل')}</a>
@@ -1718,10 +1716,7 @@ function HospitalEditor({ h, me, onSave, onConfirmBeds = null, t = (x) => x, ope
         </div>
         <label>{t('رابط موقعك من خرائط قوقل (الصقه هنا)')}</label>
         <input dir="ltr" value={v.location_url} onChange={(e) => onMapsLink(e.target.value)} placeholder="https://www.google.com/maps/…" />
-        <div className="row">
-          <div style={{ flex: 1 }}><label>{t('خط العرض')}</label><input type="number" step="any" value={v.latitude} onChange={(e) => setV({ ...v, latitude: e.target.value })} /></div>
-          <div style={{ flex: 1 }}><label>{t('خط الطول')}</label><input type="number" step="any" value={v.longitude} onChange={(e) => setV({ ...v, longitude: e.target.value })} /></div>
-        </div>
+        {/* Coordinates (FHIR R5 Location.position) are derived internally from the map link/geolocation only — not editable or displayed fields. */}
         {locMsg && <p role="status" aria-live="polite">{locMsg}</p>}
       </fieldset>
       {['admin', 'supervisor'].includes(me.role) && (
