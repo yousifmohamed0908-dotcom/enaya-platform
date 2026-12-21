@@ -4,7 +4,7 @@ import { supabase, usernameToEmail, isConfigured } from '../lib/supabase';
 import { isValidEmail, isValidPhone, telHref, phoneDigits, safeHttpUrl, normalizeHttpUrl, strongPassword, matchesSearch, freshnessOf, isExpiredDate } from '../lib/validate';
 import { LANGUAGES, dirFor, translate, relativeTime } from '../lib/i18n';
 
-import ExtraFeatures from './extra';let LANG = 'ar';
+import ExtraFeatures from './extra';import RefreshButton from './refresh';let LANG = 'ar';
 const rel = (iso) => relativeTime(LANG, iso);
 // مصطلحات المستشفيات القياسية المتعارف عليها (وحدات العناية والخدمات الحرجة)
 const UNITS = [
