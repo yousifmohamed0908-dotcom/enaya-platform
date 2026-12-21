@@ -15,7 +15,7 @@ const REQUIRED = {
   google_maps_url: 'رابط موقع قوقل', address: 'العنوان التفصيلي',
   services: 'الخدمات', specialties: 'التخصصات', responsible_person: 'الشخص المسؤول',
 };
-const TYPES = ['hospital', 'health_center', 'pharmacy'];
+const TYPES = ['hospital', 'dispensary', 'health_center', 'pharmacy'];
 
 function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -57,7 +57,7 @@ export async function POST(req) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   // Notify every admin (in-app notification card).
   const { data: admins } = await admin.from('profiles').select('id').eq('role', 'admin').eq('active', true);
-  const typeLabel = d.type === 'health_center' ? 'مركز صحي' : d.type === 'pharmacy' ? 'صيدلية' : 'مستشفى';
+  const typeLabel = d.type === 'health_center' ? 'مركز صحي' : d.type === 'dispensary' ? 'مستوصف' : d.type === 'pharmacy' ? 'صيدلية' : 'مستشفى';
   if (admins?.length) {
     await admin.from('notifications').insert(admins.map((a) => ({
       user_id: a.id, type: 'info', tab: 'registrations',
