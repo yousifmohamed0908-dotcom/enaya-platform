@@ -14,7 +14,7 @@ const CSS = `
 .sc-ticker-ads .sc-ticker-track{animation-duration:24s;animation-delay:-5s}
 @keyframes scTickerMove{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 @media (prefers-reduced-motion:reduce){.sc-ticker-track{animation:none;padding-left:12px}}
-@media (max-width:900px){
+.sc-hidden{display:none!important}@media (max-width:1100px){
  html,body{overflow-x:hidden!important;max-width:100vw!important}
  body{padding-bottom:88px!important}
  main{padding-bottom:96px!important}
@@ -49,11 +49,11 @@ function hideDuplicates() {
       const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
       const href = el.getAttribute ? (el.getAttribute('href') || '') : '';
       const key = text.includes('المختبرات') || href.includes('/labs') ? 'labs' : text.includes('الهيكل التنظيمي') || text.includes('Org structure') || href.includes('org-structure') ? 'org' : text.includes('الأدوية') ? 'meds' : text;
-      if (key === 'org' || text.includes('إنشاء حساب') || text.includes('مهامي') || (key && seen.has(key))) el.style.display = 'none';
+      if (key === 'org' || text.includes('إنشاء حساب') || text.includes('مهامي') || text.includes('My tasks') || (key && seen.has(key))) el.classList.add('sc-hidden');
       else if (key) seen.add(key);
     });
   }
-  Array.from(document.querySelectorAll('button[aria-label*="تحديث المنصة"]')).slice(1).forEach((el) => { el.style.display = 'none'; });
+  Array.from(document.querySelectorAll('button[aria-label*="تحديث المنصة"]')).slice(1).forEach((el) => { el.classList.add('sc-hidden'); }); document.querySelectorAll('main p, main div').forEach((el) => { const t = el.textContent || ''; if ((t.includes('أهلاً بكم في') || t.includes('Welcome to SUDANESE CARE')) && t.length < 520 && !el.querySelector('#sc-tickers')) el.classList.add('sc-hidden'); });
 }
 
 export default function PhoneLayoutFix() {
