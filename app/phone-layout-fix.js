@@ -26,7 +26,7 @@ html,body{overflow-x:hidden!important;max-width:100vw!important}
 .header-actions select{width:58px!important;height:42px!important;padding:0 4px!important;border-radius:999px!important;font-size:13px!important}
 .login-cta{font-size:0!important}
 .login-cta::before{content:'👤';font-size:18px;line-height:1}
-.drawer{max-width:min(340px,88vw)!important;z-index:130!important}
+.drawer{max-width:min(340px,88vw)!important;z-index:130!important} body,main{background-image:none!important} body::before,body::after,main::before,main::after{background-image:none!important} .appbar button{display:grid!important;visibility:visible!important;opacity:1!important;position:relative!important;inset:auto!important;transform:none!important} .appbar h1{display:block!important;visibility:visible!important;opacity:1!important}
 @media (max-width:700px){.brand p{display:none!important}.brand h1{font-size:16px!important}}
 @media (max-width:430px){.header-actions label{display:none!important}.brand h1{font-size:15px!important}.brand-logo{width:46px!important;flex-basis:46px!important}}
 `;
