@@ -32,7 +32,7 @@ const CSS = `
  .login-cta::before{content:'👤';font-size:18px;line-height:1}
  .taskbar{position:fixed!important;left:8px!important;right:8px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;z-index:95!important;display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:2px!important;padding:6px!important;background:rgba(255,255,255,.98)!important;border:1px solid #dbe7f3!important;border-radius:18px!important;box-shadow:0 8px 28px rgba(15,45,80,.20)!important;overflow:hidden!important;transform:none!important}
  .taskbar>*{min-width:0!important;width:auto!important;height:52px!important;padding:3px 1px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;font-size:11px!important;line-height:1.1!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;border-radius:12px!important;position:static!important;transform:none!important}
- .taskbar svg{width:21px!important;height:21px!important;flex:none!important}
+ .taskbar svg{width:21px!important;height:21px!important;flex:none!important} nav[aria-label="أقسام المنصة"]{display:none!important}
 }
 @media (max-width:400px){.header-actions label{display:none!important}.brand p{font-size:14px!important}}
 `;
@@ -58,7 +58,7 @@ export default function PhoneLayoutFix() {
     }
     const run = () => {
       dedupe(document.querySelector('.taskbar'), true);
-      document.querySelectorAll('.drawer nav').forEach((nav) => dedupe(nav, false));
+      document.querySelectorAll('.drawer nav').forEach((nav) => dedupe(nav, false)); document.querySelectorAll('nav[aria-label="أقسام المنصة"]').forEach((nav) => dedupe(nav, false));
       document.querySelectorAll('button,a').forEach((el) => {
         if (/القيصرية|cesarean/i.test(el.textContent || '')) el.remove();
       });
