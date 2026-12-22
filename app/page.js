@@ -229,7 +229,7 @@ export default function Home() {
       const { data: own } = await supabase.from('hospitals').select('*').eq('id', p.hospital_id);
       hospRows = mergeById(hospRows, own);
     }
-    setHospitals(hospRows);
+    setHospitals((Array.isArray(hospRows) ? hospRows : []).map((h) => ({ ...h, services: Array.isArray(h?.services) ? h.services : (typeof h?.services === 'string' && h.services.trim() ? h.services.split(/[,،]/).map((s) => s.trim()).filter(Boolean) : []), specialties: Array.isArray(h?.specialties) ? h.specialties : (typeof h?.specialties === 'string' && h.specialties.trim() ? h.specialties.split(/[,،]/).map((s) => s.trim()).filter(Boolean) : []) })));
     const { data: setting } = await supabase.from('platform_settings')
       .select('value').eq('key', 'default_country').maybeSingle();
     if (setting?.value) {
