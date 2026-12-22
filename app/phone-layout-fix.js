@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 
 const CSS = `
-.sc-hidden{display:none!important}
+.sc-hidden{display:none!important} body,button,input,select,textarea{font-family:'Times New Roman',Times,serif!important} body{line-height:1.7} [class*="watermark"],[class*="background-logo"],[class*="logo-watermark"],[aria-label*="watermark"]{display:none!important;background-image:none!important}
 .brand-logo{background:transparent!important;border:0!important;box-shadow:none!important;object-fit:contain!important;mix-blend-mode:multiply}
 .taskbar,nav[aria-label="أقسام المنصة"]{display:none!important}
 .sc-tickers{width:min(1180px,calc(100% - 16px));margin:8px auto 10px}
@@ -41,7 +41,7 @@ export default function PhoneLayoutFix() {
     }
     const run = () => {
       Array.from(document.querySelectorAll('button[aria-label*="تحديث المنصة"]')).slice(1).forEach((el) => el.classList.add('sc-hidden'));
-      document.querySelectorAll('main section, main article, main div, main p').forEach((el) => {
+      document.querySelectorAll('img').forEach((img) => { if (!img.closest('.appbar,.drawer') && /logo|watermark/i.test((img.src || '') + (img.alt || '') + (img.className || ''))) img.classList.add('sc-hidden'); }); document.querySelectorAll('main section, main article, main div, main p').forEach((el) => {
         const t = el.textContent || '';
         if ((t.includes('أهلاً بكم في') || t.includes('Welcome to SUDANESE CARE')) && t.length < 950 && !el.querySelector('#sc-tickers')) el.classList.add('sc-hidden');
       });
