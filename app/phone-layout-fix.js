@@ -39,7 +39,7 @@ export default function PhoneLayoutFix() {
       style.textContent = CSS;
       document.head.appendChild(style);
     }
-    const run = () => {
+    const run = () => { document.querySelectorAll('button[aria-label="Open side menu"],button[aria-label*="تحديث المنصة"],button[aria-label="الإشعارات"],h1').forEach((el) => { el.style.setProperty('position', 'relative', 'important'); el.style.setProperty('inset', 'auto', 'important'); el.style.setProperty('transform', 'none', 'important'); el.style.setProperty('display', el.tagName === 'H1' ? 'block' : 'grid', 'important'); el.style.setProperty('visibility', 'visible', 'important'); el.style.setProperty('opacity', '1', 'important'); const p = el.closest('.brand,.header-actions,.appbar-row'); if (p) { p.style.setProperty('position', 'static', 'important'); p.style.setProperty('transform', 'none', 'important'); } });
       Array.from(document.querySelectorAll('button[aria-label*="تحديث المنصة"]')).slice(1).forEach((el) => el.classList.add('sc-hidden'));
       document.querySelectorAll('img').forEach((img) => { if (!img.closest('.appbar,.drawer') && /logo|watermark/i.test((img.src || '') + (img.alt || '') + (img.className || ''))) img.classList.add('sc-hidden'); }); document.querySelectorAll('main section, main article, main div, main p').forEach((el) => {
         const t = el.textContent || '';
